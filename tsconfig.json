@@ -37,5 +37,7 @@
   // sources: they carry the capture scripts the screenshots were made with,
   // which are written to run from `e2e/` and do not resolve from where they
   // are archived. Typechecking them fails the build for no benefit.
-  "exclude": ["node_modules", "Week-*-Tranche-Submission"]
+  // Sprint-2-Evidence is the same kind of folder: weekly captures and the
+  // scripts that made them, kept as a record, not compiled.
+  "exclude": ["node_modules", "Week-*-Tranche-Submission", "Sprint-2-Evidence"]
 }
