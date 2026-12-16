@@ -49,3 +49,21 @@ jobs:
       # goes red instead of reporting a parity it never checked.
       - name: Check fallback contract ids
         run: npm run check:addresses
+
+      # The same drift, for the team-wallet register: lib/team-wallets.json
+      # mirrors the backend's app/data/team_wallets.json, frozen for Sprint 2
+      # (S2-00). A key added to the backend's copy without the mirror goes red
+      # here within a day, instead of on the next unrelated frontend PR.
+      # Identical to the steps at the end of ci.yml's `addresses` job; no `ref`,
+      # so it reads the backend's default branch at run time. Public repo, so
+      # the default GITHUB_TOKEN is enough.
+      - name: Checkout backend team register
+        uses: actions/checkout@v4
+        with:
+          repository: Bl0cksmiths/Orizon-Agents-BE-Stellar
+          path: .canonical-backend
+          sparse-checkout: app/data/team_wallets.json
+          sparse-checkout-cone-mode: false
+
+      - name: Team register is the backend's, byte for byte
+        run: cmp lib/team-wallets.json .canonical-backend/app/data/team_wallets.json

@@ -131,3 +131,23 @@ jobs:
       # six hours after merge by the scheduled smoke. Plain node:test, no install.
       - name: Test live contract parity rules
         run: npm run test:parity
+
+      # The team-wallet register (lib/team-wallets.json) is a mirror of the
+      # backend's app/data/team_wallets.json, which decides whose agents the
+      # adoption counts treat as the team's own. It is frozen for Sprint 2
+      # (S2-00), so the two copies must stay identical, byte for byte. Same
+      # rules as the address book above: checked out, never fetched mid-check,
+      # and the backend repo is public, so the default GITHUB_TOKEN reads it.
+      # With no `ref` it compares against the backend's default branch, so a
+      # register change goes green here only once the backend PR has merged.
+      # Last in the job, so a register mismatch never hides the checks above.
+      - name: Checkout backend team register
+        uses: actions/checkout@v4
+        with:
+          repository: Bl0cksmiths/Orizon-Agents-BE-Stellar
+          path: .canonical-backend
+          sparse-checkout: app/data/team_wallets.json
+          sparse-checkout-cone-mode: false
+
+      - name: Team register is the backend's, byte for byte
+        run: cmp lib/team-wallets.json .canonical-backend/app/data/team_wallets.json

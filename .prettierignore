@@ -2,6 +2,7 @@
 backend/
 contract/
 .canonical-contracts/
+.canonical-backend/
 # Build and generated output.
 .next/
 coverage/
@@ -21,3 +22,7 @@ whitepaper/
 # format sweep would rewrite a record of what was sent.
 Week-1-Tranche-Submission/
 Week-2-Tranche-Submission/
+# Sprint 2 evidence. Captured as served (the live API's JSON, the site's HTML)
+# and pinned by each capture's SHA256SUMS, so a formatter rewriting a file
+# would break the checksums the evidence is checked against.
+Sprint-2-Evidence/
