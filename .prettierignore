@@ -2,6 +2,7 @@
 backend/
 contract/
 .canonical-contracts/
+.canonical-backend/
 # Build and generated output.
 .next/
 coverage/
