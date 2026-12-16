@@ -135,16 +135,19 @@ describe("the vendored register", () => {
     }
   });
 
-  // The backend's register at 66844d2 (BE feat/agent-pipelines): the twelve
-  // wallets before it, plus the platform treasury that owns the built-in
-  // agents on-chain. A count here catches a stale copy that the shape checks
-  // above would pass.
-  it("is the backend's thirteen declared wallets, the treasury among them", () => {
-    expect(register.wallets).toHaveLength(13);
+  // The backend's register as frozen for Sprint 2 (S2-00, BE
+  // feat/s2-00-team-wallets): the thirteen wallets before it, the TTL keeper,
+  // and the eight Sprint 2 keys (arbiter, four channel accounts, USDC test
+  // buyer, v3 test agent owner, load-test sink). A count here catches a stale
+  // copy that the shape checks above would pass.
+  it("is the backend's twenty-two declared wallets, the treasury and sprint 2 keys among them", () => {
+    expect(register.wallets).toHaveLength(22);
     for (const key of [
       "GBE6AUTEQDC7HN2453JY4SCPMMGDVAXIX7IOXLQM7K3KTVLL5R3UOQ4J",
       "GAGOZVEZ43HDMIU367HADCNRD6O425JUX3PQOEZEDYZP5HFKXXJ7HJNC",
       "GDOGIRT73NAQ7VRCIOK7G76EK7MAOC55EDT5GG4EKRE4VPVWSWG7KSP3",
+      "GBX4XUYHMWOVAS7KUQUEUMH3GBCYDOHAXUAJHEQMX5BVKG4KPSKECW2J",
+      "GBBON62B6ZGBV5WFA3GGCNL3CNVJNWASQD5YSUWWUAGUBC7LBX5UVOUG",
     ]) {
       expect(TEAM_WALLETS.has(key), key).toBe(true);
     }
