@@ -1,0 +1,35 @@
+{
+  "network": "testnet",
+  "generated_at": 1797520839,
+  "window_days": 7.0,
+  "targets": {
+    "external_agents": 2,
+    "unique_operator_wallets": 2,
+    "settled_external_workflows": 3
+  },
+  "totals": {
+    "external_agents": 1711,
+    "unique_operator_wallets": 1705,
+    "settled_external_workflows": 0
+  },
+  "met": {
+    "external_agents": true,
+    "unique_operator_wallets": true,
+    "settled_external_workflows": false
+  },
+  "coverage": {
+    "agents_listed": 1728,
+    "agents_accounted": 1728,
+    "settlement_ledgers_scanned": 120960,
+    "settlement_ledgers_in_window": 120960,
+    "external_charges": 0,
+    "external_charges_unattributed": 0
+  },
+  "degraded": false,
+  "complete": true,
+  "counts": {
+    "operators": 1705,
+    "excluded": 6,
+    "unreadable_agents": 0
+  }
+}
