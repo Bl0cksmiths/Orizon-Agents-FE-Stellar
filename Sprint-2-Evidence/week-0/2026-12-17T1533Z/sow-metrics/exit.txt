@@ -1,0 +1,1 @@
+sow_metrics exit 0 after 1 run(s); 4 means some metrics are 'not measured' (see the Markdown)
