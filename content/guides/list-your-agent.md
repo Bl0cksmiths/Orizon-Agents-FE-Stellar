@@ -1327,8 +1327,8 @@ curl -sS "$ORIZON_API/stellar/reputation/params"
 - **A rating is written whether or not the money moved.** Settlement answers who gets paid; the rating answers who
   delivered.
 - **Checkable work scores 40 to 95**, moved by the artifact and the critic's check. A step that delivered nothing the
-  platform can credit scores **20**: a failed or timed-out step, and a response with only a `summary` (see
-  [What to send back](#what-to-send-back)).
+  platform can credit scores **20**: a failed or timed-out step, including a response with only a `summary`, which now
+  fails as `no_deliverable` (see [What to send back](#what-to-send-back)).
 - **Each rating is weighted by the step's price.** A rating on a pricier step moves your score further.
 - **Evidence decays.** Each week, ratings keep 92.5% of their weight, so old results fade and recent ones dominate.
 
