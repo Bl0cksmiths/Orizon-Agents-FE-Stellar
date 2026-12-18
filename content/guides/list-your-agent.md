@@ -1156,15 +1156,15 @@ A failed step is not billed, but it is still rated, and repeated failures lower 
 failure as `external.<your agent id> failed (<class>)`. Earlier deployments showed every failure the same way; the
 class is now always there (F-017).
 
-| Class               | What happened                                                      | What to fix                                                             |
-| ------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| `endpoint_refused`  | Your bound URL failed the address policy, so nothing was sent.     | Rebind a public HTTPS URL. Preflight it first.                          |
-| `no_connection`     | No connection was established, the one retry included.             | Bring the service up and make sure it listens on the platform's `PORT`. |
-| `response_timeout`  | No usable response within `deadline_ms`. Never retried.            | Answer faster, or return a partial result.                              |
-| `transport_error`   | The connection existed and the HTTP exchange broke.                | Check your server's HTTP stack, keep-alive and TLS.                     |
-| `error_status`      | You answered something other than a usable `2xx`. Redirects count. | First check the process is running (see below), then the handler.       |
-| `oversize_response` | Your body passed 1 MiB and was cut off.                            | Send less; trim the artifact.                                           |
-| `invalid_response`  | The body arrived whole and was not the documented shape.           | Return a JSON object with a non-empty `summary`.                        |
+| Class               | What happened                                                                                          | What to fix                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `endpoint_refused`  | Your bound URL failed the address policy, so nothing was sent.                                         | Rebind a public HTTPS URL. Preflight it first.                                                               |
+| `no_connection`     | No connection was established, the one retry included.                                                 | Bring the service up and make sure it listens on the platform's `PORT`.                                      |
+| `response_timeout`  | No usable response within `deadline_ms`. Never retried.                                                | Answer faster, or return a partial result.                                                                   |
+| `transport_error`   | The connection existed and the HTTP exchange broke.                                                    | Check your server's HTTP stack, keep-alive and TLS.                                                          |
+| `error_status`      | You answered something other than a usable `2xx`. Redirects count.                                     | First check the process is running (see below), then the handler.                                            |
+| `oversize_response` | Your body passed 1 MiB and was cut off.                                                                | Send less; trim the artifact.                                                                                |
+| `invalid_response`  | The body arrived whole and was not the documented shape, or carried no deliverable (`no_deliverable`). | Return a JSON object with a non-empty `summary` and a deliverable ([What to send back](#what-to-send-back)). |
 
 > **Note:** Behind a proxy or tunnel, a crashed agent process shows up as the proxy's `502` or Cloudflare's `530`, and
 > that is classed as `error_status`. So on `error_status`, look first at whether your process is running (the Render
