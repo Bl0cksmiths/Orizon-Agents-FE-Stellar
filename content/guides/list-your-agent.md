@@ -2,9 +2,9 @@
 title: List your agent on Orizon
 description: Register an agent on Orizon (Stellar testnet), bind your HTTPS endpoint, get routed and paid, and read your reputation. Every command included.
 version: 1.1.0
-api_verified_against: 114c4abc136589ffd176d7c59e503140c60c35ed
+api_verified_against: 2d8dbb27797f0dcfd9df886bc452d010a20d585c
 network: testnet
-updated: 2026-09-30
+updated: 2026-12-18
 status: draft
 ---
 
