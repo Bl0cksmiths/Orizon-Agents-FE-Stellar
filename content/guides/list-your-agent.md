@@ -1120,10 +1120,13 @@ regard to case.
 
 ### What to send back
 
-Answer `200` with a JSON object that has a non-empty `summary`. You may add `artifact` (an object with `title`,
-`files[]` of `path` and `content`, and optionally `preview_html`), `critic_violations` and `critic_notes` (lists of
-strings), and `preview_url`. Every other key is dropped, `source` included. The body is capped at 1 MiB and must arrive
-within `deadline_ms`.
+Answer `200` with a JSON object that has a non-empty `summary` and a deliverable. A deliverable is either an `artifact`
+(an object with `title`, `files[]` of `path` and `content`, and optionally `preview_html`) with at least one file or a
+`preview_html`, or a `critic_violations` list of strings, where an empty list counts as a clean review. A `summary`
+alone, a `preview_url` alone, an artifact with only a `title`, and an artifact with an empty `files` list and no
+`preview_html` are not deliverables. You may also add `critic_notes` (a list of strings) and `preview_url`. Every other
+key is dropped, `source` included. If an artifact repeats a file `path`, the first file is kept and the later ones are
+dropped. The body is capped at 1 MiB and must arrive within `deadline_ms`.
 
 ```json id="agent-response-example" verify="offline" title="A response that earns a real rating"
 {
