@@ -11,8 +11,10 @@
  * Validation keywords: type, $ref (local), anyOf, properties, required,
  * additionalProperties (boolean or schema), items, prefixItems, minItems,
  * maxItems, enum, const, pattern, minLength, maxLength, minimum, maximum,
- * exclusiveMinimum. Annotations (ignored): title, description, default,
- * readOnly, examples, deprecated.
+ * exclusiveMinimum, and `format` for `date` only (an RFC 3339 full-date, the
+ * one format pydantic emits for the snapshot; any other format still throws).
+ * Annotations (ignored): title, description, default, readOnly, examples,
+ * deprecated.
  */
 import {
   childPath,
@@ -44,6 +46,23 @@ const VALIDATION = new Set([
   "maximum",
   "exclusiveMinimum",
 ]);
+// The formats this subset validates. Any other `format` is refused, like any
+// other unsupported keyword, so a new constraint is never silently skipped.
+const FORMATS = new Set(["date"]);
+
+/** Whether `v` is an RFC 3339 full-date that names a real calendar day. */
+function isFullDate(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (m === null) return false;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return (
+    d.getUTCFullYear() === year &&
+    d.getUTCMonth() === month - 1 &&
+    d.getUTCDate() === day
+  );
+}
+
 const ANNOTATIONS = new Set([
   "title",
   "description",
@@ -110,6 +129,7 @@ export function createValidator(root) {
       throw new UnsupportedSchemaError(`not a schema at ${where}`);
     }
     for (const key of Object.keys(schema)) {
+      if (key === "format" && FORMATS.has(schema.format)) continue;
       if (!VALIDATION.has(key) && !ANNOTATIONS.has(key)) {
         throw new UnsupportedSchemaError(
           `unsupported schema keyword "${key}" at ${where}`,
@@ -264,6 +284,12 @@ export function createValidator(root) {
           errs.push({
             path: at,
             message: `${JSON.stringify(v)} does not match ${s.pattern}`,
+          });
+        }
+        if (s.format === "date" && !isFullDate(v)) {
+          errs.push({
+            path: at,
+            message: `${JSON.stringify(v)} is not a date (YYYY-MM-DD)`,
           });
         }
       }
