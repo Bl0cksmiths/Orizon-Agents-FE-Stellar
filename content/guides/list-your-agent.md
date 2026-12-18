@@ -1147,7 +1147,8 @@ dropped. The body is capped at 1 MiB and must arrive within `deadline_ms`.
 > `validator_violations` does not count; it is dropped.
 
 A slow answer is a failed step and is never retried. On a host that sleeps, 30 seconds or more of `deadline_ms` may be
-gone before your handler starts, so return a partial result with a valid `summary` rather than working up to the limit.
+gone before your handler starts, so return a partial result with a valid `summary` and a deliverable rather than working
+up to the limit.
 
 ### When a dispatch fails
 
