@@ -1,9 +1,9 @@
 {
   "x-orizon-snapshot": {
-    "backend_sha": "114c4abc136589ffd176d7c59e503140c60c35ed",
-    "backend_ref": "origin/feat/production-hardening",
+    "backend_sha": "2d8dbb27797f0dcfd9df886bc452d010a20d585c",
+    "backend_ref": "origin/feat/s2-11-canary-demotion",
     "source": "app.openapi() (file)",
-    "generated_at": "2026-10-06"
+    "generated_at": "2026-12-18"
   },
   "openapi": "3.1.0",
   "info": {
@@ -168,6 +168,16 @@
               }
             }
           },
+          "404": {
+            "description": "`not_found` — no agent with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -293,6 +303,16 @@
               }
             }
           },
+          "404": {
+            "description": "`agent_not_found` — the registry names no owner for this agent id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -315,6 +335,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`registry_unavailable` — the owner could not be read on-chain; or `challenge_capacity_unbind` — every unbind challenge slot is live. Retry.",
             "content": {
               "application/json": {
                 "schema": {
@@ -365,8 +395,18 @@
               }
             }
           },
+          "404": {
+            "description": "`agent_not_found` — the registry names no owner for this agent id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Request validation failed.",
+            "description": "`endpoint_not_allowed` — the endpoint fails the endpoint policy; or invalid input.",
             "content": {
               "application/json": {
                 "schema": {
@@ -387,6 +427,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`registry_unavailable` — the owner could not be read on-chain; or `challenge_capacity_bind` — every bind challenge slot is live. Retry.",
             "content": {
               "application/json": {
                 "schema": {
@@ -437,8 +487,28 @@
               }
             }
           },
+          "401": {
+            "description": "`not_agent_owner` — no live challenge, or the signature is not the owner's over it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`agent_not_found` — the registry names no owner for this agent id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Request validation failed.",
+            "description": "`endpoint_not_allowed`, `signature_malformed`, or invalid input.",
             "content": {
               "application/json": {
                 "schema": {
@@ -459,6 +529,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`registry_unavailable` — the owner could not be read on-chain. Retry. Or `store_unavailable` — the agent binding store cannot reach its database right now; ask again after Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -507,8 +587,28 @@
               }
             }
           },
+          "401": {
+            "description": "`not_agent_owner` — no live challenge, or the signature is not the owner's over it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`agent_not_found` — the registry names no owner for this agent id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Request validation failed.",
+            "description": "`signature_malformed`, or invalid input.",
             "content": {
               "application/json": {
                 "schema": {
@@ -529,6 +629,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`registry_unavailable` — the owner could not be read on-chain. Retry. Or `store_unavailable` — the agent binding store cannot reach its database right now; ask again after Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -585,6 +695,16 @@
               }
             }
           },
+          "404": {
+            "description": "`binding_not_found` — this agent has no live binding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -607,6 +727,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`store_unavailable` — the agent binding store cannot reach its database right now; ask again after Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -680,6 +810,277 @@
         }
       }
     },
+    "/api/agents/{agent_id}/admission/challenge": {
+      "post": {
+        "tags": ["admission"],
+        "summary": "Mint an admission-probe challenge to sign",
+        "description": "Issue the nonce and the exact message the agent's owner signs to run a probe.\n\nThe flag first, so a deployment with the gate off reads no chain for\nanyone; then the owner read, so the bounded challenge table only ever\nholds real agent ids.",
+        "operationId": "admission_challenge_api_agents__agent_id__admission_challenge_post",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdmissionChallengeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`agent_not_found` — the registry names no owner for this agent id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — retry after the indicated delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`admission_disabled` — the gate is off; `registry_unavailable` — the owner could not be read on-chain; or `challenge_capacity_admission` — every admission challenge slot is live. Retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agent_id}/admission/probe": {
+      "post": {
+        "tags": ["admission"],
+        "summary": "Run the admission probe against the agent's bound endpoint",
+        "description": "Probe the bound endpoint, record the probe, and move the agent's state on its verdict.\n\nA failed probe is a 200 with `ok: false` and the failing check's rule: the\nprobe ran, and what it found is the answer. The order below is the\nsecurity property, not house style (E1, E3):\n\n1. **The operator key, if one was sent** — a wrong key is 401 whatever\n   else the request holds, and a deployment with no key is 503.\n2. **Otherwise a signature is required** — 401 `not_agent_owner` before\n   the flag is read or the chain touched.\n3. **The flag** — 503 `admission_disabled`, before any chain read.\n4. **Signature shape** — a pure decode.\n5. **The cooldowns** — the minute between probes, then the 24 h after a\n   demotion (S2-11), both before the owner's nonce is consumed, so a 429\n   or a 409 never costs them their challenge.\n6. **Owner from the chain**, fail closed; then the signature, which\n   consumes the nonce on success only.\n7. **The probe** — up to 100 s, inside Vercel's 120 s proxy limit.",
+        "operationId": "admission_probe_api_agents__agent_id__admission_probe_post",
+        "security": [
+          {
+            "OperatorApiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdmissionProbeReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdmissionProbeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_api_key` — an X-API-Key that does not match; or `not_agent_owner` — no key, and no live challenge signed by the owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`agent_not_found` — the registry names no owner for this agent id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_bound` — the agent has no endpoint to probe; or `demoted_recently` — demoted less than 24 h ago, see Retry-After (the operator key is exempt).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`signature_malformed`, or invalid input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`probe_cooldown` — probed less than a minute ago, or being probed; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`admission_disabled` — the gate is off; `registry_unavailable` — the owner could not be read on-chain; or `operator_key_not_configured` — a key was sent to a deployment without one. Or `store_unavailable` — the admission record store cannot reach its database right now; ask again after Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agent_id}/admission": {
+      "get": {
+        "tags": ["admission"],
+        "summary": "An agent's admission state and its recent probes",
+        "description": "Public: the state, why, and the last few probes' checks. Never the endpoint.\n\nAn agent the mirror holds no row for is answered from memory with no\ndatabase read at all — that is every agent nobody has bound or probed.\nThe rest are cached for STATUS_TTL_SECONDS, so a polling page reads the\nstore at most once in that window.",
+        "operationId": "admission_status_api_agents__agent_id__admission_get",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdmissionView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — retry after the indicated delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`store_unavailable` — the admission record store cannot reach its database right now; ask again after Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/orchestrator/decompose": {
       "post": {
         "tags": ["orchestrator"],
@@ -707,7 +1108,7 @@
             }
           },
           "422": {
-            "description": "Request validation failed.",
+            "description": "`intent_blocked` (+ `reason`), `intent_needs_detail` (+ `question`), or invalid input.",
             "content": {
               "application/json": {
                 "schema": {
@@ -717,7 +1118,7 @@
             }
           },
           "429": {
-            "description": "Rate limited — retry after the indicated delay.",
+            "description": "Rate limited (+ Retry-After): the global limit, or `decompose_rate_limited` — this client's planner budget is spent.",
             "content": {
               "application/json": {
                 "schema": {
@@ -728,6 +1129,36 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`decompose_failed` — planning failed unexpectedly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`intent_unavailable` or `planning_paused` (+ Retry-After), `no_routable_agents`, `planner_busy`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "`decompose_timeout` — the planner did not answer in time.",
             "content": {
               "application/json": {
                 "schema": {
@@ -765,6 +1196,46 @@
               }
             }
           },
+          "403": {
+            "description": "`authorization_payer_mismatch` — the authorization was made by a different wallet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` — the plan is no longer held (+ `release_tx_hash` when custody was released); or `authorization_not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The authorization cannot pay for this run: `authorization_used`, `authorization_plan_mismatch`, `authorization_spent`, `authorization_insufficient` or `authorization_expiring`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`plan_expired` (+ `release_tx_hash` when custody was released).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -787,6 +1258,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`plan_store_unavailable` (+ Retry-After), `capacity_exhausted` (+ `release_tx_hash` when custody was released), or `authorization_unreadable`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -940,6 +1421,16 @@
               }
             }
           },
+          "404": {
+            "description": "`unknown_task` — no such task, or the read token does not prove it. The two are one answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -962,6 +1453,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`task_store_unavailable` (+ Retry-After) — the task store could not be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1049,6 +1550,16 @@
               }
             }
           },
+          "404": {
+            "description": "`unknown_task` — no such task, or the read token does not prove it. The two are one answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -1071,6 +1582,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`task_store_unavailable` (+ Retry-After) — the task store could not be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1109,6 +1630,26 @@
               }
             }
           },
+          "404": {
+            "description": "`unknown_job` — no settled workflow with that job id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The step cannot be disputed: `dispute_window_closed`, `step_not_settled` or `nothing_was_charged`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -1120,7 +1661,7 @@
             }
           },
           "429": {
-            "description": "Rate limited — retry after the indicated delay.",
+            "description": "Rate limited (+ Retry-After): the global limit, or `dispute_challenge_rate_limited` — this client's challenge budget is spent.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1131,6 +1672,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`challenge_capacity_dispute` — every dispute-challenge slot is live. Ask again shortly. Or `store_unavailable` — the dispute record store cannot reach its database right now; ask again after Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1210,7 +1761,7 @@
             }
           },
           "503": {
-            "description": "`challenge_capacity_dispute_read` — every read-challenge slot is live. Ask again shortly.",
+            "description": "`challenge_capacity_dispute_read` — every read-challenge slot is live. Ask again shortly. Or `store_unavailable` — the dispute record store cannot reach its database right now; ask again after Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1308,6 +1859,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "`store_unavailable` — the dispute record store cannot reach its database right now; ask again after Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -1371,6 +1932,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`store_unavailable` — the dispute record store cannot reach its database right now; ask again after Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1476,6 +2047,16 @@
               }
             }
           },
+          "404": {
+            "description": "`unknown_dispute` — no dispute with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -1498,6 +2079,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`store_unavailable` — the dispute record store cannot reach its database right now; ask again after Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1630,6 +2221,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "`store_unavailable` — the dispute record store cannot reach its database right now; ask again after Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -1740,7 +2341,7 @@
             }
           },
           "503": {
-            "description": "`adjudication_not_configured` — no API_KEY is configured, so nobody can adjudicate; or, once the key has matched, `dispute_refunds_disabled` — the refund switch is off. Both are the operator's, never the caller's.",
+            "description": "`adjudication_not_configured` — no API_KEY is configured, so nobody can adjudicate; or, once the key has matched, `dispute_refunds_disabled` — the refund switch is off. Both are the operator's, never the caller's. Or `store_unavailable` — the dispute record store cannot reach its database right now; ask again after Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1868,7 +2469,7 @@
             }
           },
           "503": {
-            "description": "`adjudication_not_configured` — no API_KEY is configured, so nobody can adjudicate; or, once the key has matched, `dispute_refunds_disabled` — the refund switch is off. Both are the operator's, never the caller's.",
+            "description": "`adjudication_not_configured` — no API_KEY is configured, so nobody can adjudicate; or, once the key has matched, `dispute_refunds_disabled` — the refund switch is off. Both are the operator's, never the caller's. Or `store_unavailable` — the dispute record store cannot reach its database right now; ask again after Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1959,6 +2560,16 @@
               }
             }
           },
+          "404": {
+            "description": "`unknown_task` — no such task, or the read token does not prove it. The two are one answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -1981,6 +2592,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`task_store_unavailable` (+ Retry-After) — the task store could not be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2066,6 +2687,16 @@
               }
             }
           },
+          "404": {
+            "description": "`unknown_task` — no such task, or the read token does not prove it. The two are one answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -2088,6 +2719,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`task_store_unavailable` (+ Retry-After) — the task store could not be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2141,6 +2782,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`overview_unavailable` — no overview could be built yet.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2357,6 +3008,16 @@
               }
             }
           },
+          "404": {
+            "description": "`agent_read_failed` — no such agent, or the registry read failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -2429,6 +3090,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`registry_sync_failed` — the sync pass failed; keep polling /api/agents.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2551,6 +3222,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "`reputation_unavailable` — no reputation batch could be built.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -2630,6 +3311,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReputationInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`unknown_agent` — the registry does not hold this agent id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -2763,6 +3454,16 @@
               }
             }
           },
+          "400": {
+            "description": "`attestation_read_failed` — nothing is sealed for this job id, or the read failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -2885,6 +3586,26 @@
               }
             }
           },
+          "400": {
+            "description": "`owner_account_unfunded` — the owner's account is not on-chain yet; or `build_failed`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`id_reserved` — a seeded or route name; or `id_taken` — already registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -2941,6 +3662,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/XdrResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`owner_account_unfunded` — the owner's account is not on-chain yet; or `build_failed`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`agent_not_found` — the registry holds no such agent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -3005,6 +3746,26 @@
               }
             }
           },
+          "400": {
+            "description": "`owner_account_unfunded` — the owner's account is not on-chain yet; or `build_failed`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`agent_not_found` — the registry holds no such agent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -3042,7 +3803,7 @@
       "post": {
         "tags": ["stellar"],
         "summary": "Build Authorize",
-        "description": "Build unsigned XDR for PaymentEscrow.authorize (x402 pre-auth).\n\nThe signature is the same on both escrow versions, so this builder serves\nboth; what the payer's signature DOES differs (ADR 0010). On v1 it records\nan allowance that `charge` was meant to spend. On v2 it also moves\n`max_amount` into the escrow's custody in the same invocation — the payer's\none signature covers both — and that custody is paid out per delivered step\nby the settler's `settle`, the rest returned, or reclaimed by the payer\nonce `expires_at` has passed.\n\n`ttl_seconds` sets `expires_at`. On v2 it is when the payer may start\nreclaiming custody, not a deadline for the settler: `settle` still lands\nafter it until the payer reclaims, and whichever lands first wins (the\namended interface). `/execute` refuses an authorization whose remaining\nlife cannot cover a worst-case run of the plan\n(`execution_svc.worst_case_run_seconds`: the re-check's batch read, 125 s\nper step, 150 s for the settle — 902.5 s for the planner's six-step\nmaximum), so a run it starts is never racing a reclaim. The default of\n1800 s covers that with room for the wallet signature and the authorize to\nconfirm.",
+        "description": "Build unsigned XDR for PaymentEscrow.authorize (x402 pre-auth).\n\nThe signature is the same on both escrow versions, so this builder serves\nboth; what the payer's signature DOES differs (ADR 0010). On v1 it records\nan allowance that `charge` was meant to spend. On v2 it also moves\n`max_amount` into the escrow's custody in the same invocation — the payer's\none signature covers both — and that custody is paid out per delivered step\nby the settler's `settle`, the rest returned, or reclaimed by the payer\nonce `expires_at` has passed.\n\n`ttl_seconds` sets `expires_at`. On v2 it is when the payer may start\nreclaiming custody, not a deadline for the settler: `settle` still lands\nafter it until the payer reclaims, and whichever lands first wins (the\namended interface). `/execute` refuses an authorization whose remaining\nlife cannot cover a worst-case run of the plan\n(`execution_svc.worst_case_run_seconds`: the re-check's batch read, 125 s\nper step, 150 s for the settle — 902.5 s for the planner's six-step\nmaximum), so a run it starts is never racing a reclaim. The default of\n1800 s covers that with room for the wallet signature and the authorize to\nconfirm.\n\nThe amount is exact stroops (`max_amount_stroops`, ADR 0015) and, when this\nservice holds the plan the label names, must be that plan's total: anything\nelse is a 409 `authorization_amount_mismatch` before anything is built.",
         "operationId": "build_authorize_api_stellar_build_authorize_post",
         "requestBody": {
           "content": {
@@ -3061,6 +3822,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuthorizeXdrResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`build_failed` — the transaction could not be built.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`authorization_amount_mismatch` — not exactly the held plan's total.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -3125,6 +3906,46 @@
               }
             }
           },
+          "400": {
+            "description": "`build_failed` — the transaction could not be built.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`authorization_payer_mismatch` — another wallet made this authorization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`authorization_not_found` — no such authorization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`reclaim_unsupported` (a v1 escrow), `authorization_settled`, `authorization_revoked`, or `authorization_locked` (not yet expired).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -3147,6 +3968,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`authorization_unreadable` — it could not be read on-chain. Retry.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3183,6 +4014,16 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Submit Signed Api Stellar Submit Post"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`submit_failed` — the submit itself failed. A transaction that FAILED on-chain is a 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -3267,6 +4108,36 @@
               }
             }
           },
+          "400": {
+            "description": "`amount_exceeds_charge_cap`, or `charge_failed`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_api_key` — API_KEY is set and `X-API-Key` does not match it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`charge_unsupported_on_v2` — a v2 escrow has no charge.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -3289,6 +4160,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The backend signing key is not configured.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3329,6 +4210,26 @@
               }
             }
           },
+          "400": {
+            "description": "`seal_failed` — the seal did not go through.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_api_key` — API_KEY is set and `X-API-Key` does not match it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -3351,6 +4252,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`operator_key_not_configured` — API_KEY is empty; or the backend signing key is not configured.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3421,7 +4332,7 @@
       "get": {
         "tags": ["ecosystem"],
         "summary": "External operator adoption against SOW §6.3, from on-chain facts",
-        "description": "Externally operated agents, their owners, and their verified settlements.\n\nEvery owner and every charge links to Stellar Expert. Agents owned by a\nteam wallet or a key this deployment holds are listed under `excluded`\nwith the reason, never counted. A read that failed sets `degraded` and\nnames the agent in `unreadable_agents`: the totals are then a floor, not\na zero. Settlements are read from Soroban RPC events, which the node keeps\nfor about seven days: `window_days` is the span the scans actually covered\n(the smallest, when agents' scans differ; 0 when none ran), and a\nsettlement older than that is not counted.\n\nComputed in the background — one settlement scan per external agent takes\nminutes — and rebuilt every 15 minutes and when the registry's agents\nchange. The last report is served at once: `generated_at` dates it, and so\ndo `Last-Modified` and `X-Snapshot-Age`; `X-Snapshot-Source: persisted`\nmarks one restored from the database after a restart. With no report yet\nthe answer is 202 with `Retry-After`; 503 only when the last attempt\nfailed and there is nothing to serve.",
+        "description": "Externally operated agents, their owners, and their verified settlements.\n\nEvery owner and every charge links to Stellar Expert. Agents owned by a\nteam wallet or a key this deployment holds are listed under `excluded`\nwith the reason, never counted. A read that failed sets `degraded` and\nnames the agent in `unreadable_agents`: the totals are then a floor, not\na zero. Settlements are read from Soroban RPC events, which the node keeps\nfor about seven days: `window_days` is the span the scans actually covered\n(the smallest, when agents' scans differ; 0 when none ran), and a\nsettlement older than that is not counted.\n\nComputed in the background from one scan of the escrow's settlement events\nfor every external agent, kept between builds so each reads only the\nledgers closed since; rebuilt every 5 minutes and when the registry's\nagents change. The last report is served at once: `generated_at` dates\nit, and so do `Last-Modified` and `X-Snapshot-Age`;\n`X-Snapshot-Source: persisted` marks one restored from the database after\na restart, served whatever its age until the new process's first build\nlands. A build that runs out of time publishes what it read as a PARTIAL\nreport — `complete: false`, `degraded: true`, every number a floor, and\n`coverage` saying how much was read — unless a complete report under an\nhour old is in service, which is kept instead. With no report yet the\nanswer is 202 with `Retry-After`; 503 only when the last attempt failed\nand there is nothing to serve.",
         "operationId": "adoption_api_ecosystem_adoption_get",
         "responses": {
           "200": {
@@ -3606,6 +4517,26 @@
               }
             }
           },
+          "400": {
+            "description": "The payload is not a JSON object, or not an event PDAX defines.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The `x-pdax-signature` HMAC does not verify.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -3628,6 +4559,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`upstream_unavailable` — PDAX failed, or refused this backend's own credentials.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5448,8 +6389,18 @@
               }
             }
           },
+          "401": {
+            "description": "`invalid_api_key` — API_KEY is set and `X-API-Key` does not match it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Request validation failed.",
+            "description": "The amount is not a positive decimal within its cap, or invalid input.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5470,6 +6421,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`upstream_unavailable` — PDAX failed, or refused this backend's own credentials.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5526,8 +6487,18 @@
               }
             }
           },
+          "401": {
+            "description": "`invalid_api_key` — API_KEY is set and `X-API-Key` does not match it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Request validation failed.",
+            "description": "The amount is not a positive decimal within its cap, or invalid input.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5548,6 +6519,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`upstream_unavailable` — PDAX failed, or refused this backend's own credentials.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5852,6 +6833,26 @@
               }
             }
           },
+          "401": {
+            "description": "`invalid_api_key` — API_KEY is set and `X-API-Key` does not match it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No ramp with this id in this process.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -5930,6 +6931,26 @@
               }
             }
           },
+          "401": {
+            "description": "`invalid_api_key` — API_KEY is set and `X-API-Key` does not match it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No ramp with this id in this process.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request validation failed.",
             "content": {
@@ -5952,6 +6973,16 @@
           },
           "500": {
             "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`upstream_unavailable` — PDAX failed, or refused this backend's own credentials.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6032,6 +7063,26 @@
         "summary": "Readiness probe with per-dependency status",
         "description": "503 only when a dependency the API cannot serve without is missing:\nthe LLM key or the Stellar contract/RPC config. The signing key is\ndeliberately informational — read-only deployments are legitimate — and\nso is `cold_start`: a floor that shuts newcomers out is a policy the\nprocess serves correctly, not a dependency it lacks. `ratings` is\ninformational on the signing key's own grounds: a deployment that cannot\nwrite ratings still serves every request.",
         "operationId": "readiness_readiness_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional. The operator's API_KEY adds the AI spend figures to `orchestrator`.",
+              "title": "X-Api-Key"
+            },
+            "description": "Optional. The operator's API_KEY adds the AI spend figures to `orchestrator`."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -6039,6 +7090,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/app__main__ReadinessResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -6059,6 +7120,225 @@
   },
   "components": {
     "schemas": {
+      "AdmissionChallengeResponse": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "nonce": {
+            "type": "string",
+            "title": "Nonce"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "expires_at": {
+            "type": "number",
+            "title": "Expires At"
+          },
+          "ttl_seconds": {
+            "type": "integer",
+            "title": "Ttl Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "nonce",
+          "message",
+          "expires_at",
+          "ttl_seconds"
+        ],
+        "title": "AdmissionChallengeResponse"
+      },
+      "AdmissionProbeReq": {
+        "properties": {
+          "signature": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signature",
+            "description": "base64 ed25519 signature over the admission challenge; omit when sending X-API-Key"
+          }
+        },
+        "type": "object",
+        "title": "AdmissionProbeReq"
+      },
+      "AdmissionProbeResponse": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "probe_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probe Id"
+          },
+          "at": {
+            "type": "number",
+            "title": "At"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "registered",
+              "bound",
+              "probing",
+              "canary",
+              "admitted",
+              "demoted"
+            ],
+            "title": "State"
+          },
+          "checks": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": ["agent_id", "probe_id", "at", "ok", "state", "checks"],
+        "title": "AdmissionProbeResponse"
+      },
+      "AdmissionReadiness": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "states": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "States"
+          },
+          "probes_last_hour": {
+            "type": "integer",
+            "title": "Probes Last Hour"
+          }
+        },
+        "type": "object",
+        "required": ["enabled", "states", "probes_last_hour"],
+        "title": "AdmissionReadiness",
+        "description": "The admission gate (S2-10), from this process's memory alone.\n\n`states` counts the agents with an admission row, per state, as the\nin-process mirror holds them; `probes_last_hour` is the probes this\nprocess recorded. Both are empty while the gate is off. Reading them\nopens no pool and starts no load: `/readiness` is what pingers hit while\nthe API is idle."
+      },
+      "AdmissionView": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "registered",
+                  "bound",
+                  "probing",
+                  "canary",
+                  "admitted",
+                  "demoted"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "routable": {
+            "type": "boolean",
+            "title": "Routable"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "last_probe_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Probe At"
+          },
+          "last_probe_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Probe Ok"
+          },
+          "reasons": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "probes": {
+            "items": {
+              "$ref": "#/components/schemas/ProbeView"
+            },
+            "type": "array",
+            "title": "Probes"
+          },
+          "canary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CanaryView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": ["agent_id", "enabled", "state", "routable"],
+        "title": "AdmissionView"
+      },
       "AdoptionAgent": {
         "properties": {
           "agent_id": {
@@ -6124,6 +7404,52 @@
           "settled_external_workflows"
         ],
         "title": "AdoptionCounts"
+      },
+      "AdoptionCoverage": {
+        "properties": {
+          "agents_listed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agents Listed"
+          },
+          "agents_accounted": {
+            "type": "integer",
+            "title": "Agents Accounted"
+          },
+          "settlement_ledgers_scanned": {
+            "type": "integer",
+            "title": "Settlement Ledgers Scanned"
+          },
+          "settlement_ledgers_in_window": {
+            "type": "integer",
+            "title": "Settlement Ledgers In Window"
+          },
+          "external_charges": {
+            "type": "integer",
+            "title": "External Charges"
+          },
+          "external_charges_unattributed": {
+            "type": "integer",
+            "title": "External Charges Unattributed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agents_listed",
+          "agents_accounted",
+          "settlement_ledgers_scanned",
+          "settlement_ledgers_in_window",
+          "external_charges",
+          "external_charges_unattributed"
+        ],
+        "title": "AdoptionCoverage",
+        "description": "How much of what the report rests on this build actually read."
       },
       "AdoptionMet": {
         "properties": {
@@ -6238,6 +7564,21 @@
             },
             "type": "array",
             "title": "Unreadable Agents"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "default": true
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdoptionCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6254,7 +7595,7 @@
           "unreadable_agents"
         ],
         "title": "AdoptionReport",
-        "description": "SOW §6.3's answer, with the limits of what was looked at.\n\n`window_days` is how far back `settled_external_workflows` can see. The\nsettled workflows come from `settlement_svc`'s scan of Soroban RPC events,\nwhich the node keeps for about seven days, so an older settlement is not\ncounted. It is the scan's MEASURED span (`SettlementEvidence.window_days`),\nnot a constant: when the per-agent scans cover different spans, it is the\nsmallest, so \"settled in the last N days\" holds for every agent. Only scans\nthat ran count toward it; an agent whose scan did not run is already named\nin `unreadable_agents`. 0 when no scan ran, e.g. no external agents."
+        "description": "SOW §6.3's answer, with the limits of what was looked at.\n\n`window_days` is how far back `settled_external_workflows` can see. The\nsettled workflows come from `charge_window`'s scan of Soroban RPC events,\nwhich the node keeps for about seven days, so an older settlement is not\ncounted. It is the scan's MEASURED span (`SettlementEvidence.window_days`),\nnot a constant — one scan answers every agent, and the smallest span is\ntaken regardless, so \"settled in the last N days\" holds for every agent.\nAn agent the scan did not answer is already named in `unreadable_agents`.\n0 when no scan ran, e.g. no external agents."
       },
       "Agent": {
         "properties": {
@@ -6382,6 +7723,23 @@
         "required": ["agent"],
         "title": "AgentRead"
       },
+      "Amount": {
+        "properties": {
+          "stroops": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Stroops"
+          },
+          "display": {
+            "type": "string",
+            "title": "Display"
+          }
+        },
+        "type": "object",
+        "required": ["stroops", "display"],
+        "title": "Amount",
+        "description": "One amount on the wire: exact `stroops`, and the `display` string a page shows.\n\nThe display never rounds (see `format_amount`); the asset it is in is\nnamed once beside it by the enclosing payload, never assumed."
+      },
       "ArtifactResponse": {
         "properties": {
           "artifact": {
@@ -6423,6 +7781,35 @@
         "title": "ArtifactResponse",
         "description": "Response shape for /tasks/{task_id}/artifact.\n\nMirrors the fields the frontend consumes: `artifact` carries the\nCodeArtifact-shaped dict (`preview_html` for the iframe, `files[]` for\nthe code viewer), plus the on-chain charge/proof transaction hashes."
       },
+      "AssetInfo": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "decimals": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Decimals",
+            "default": 7
+          }
+        },
+        "type": "object",
+        "required": ["code"],
+        "title": "AssetInfo",
+        "description": "What a plan's stroops are stroops OF (`Plan.asset`).\n\n`code` is the asset code (`\"XLM\"` for the native asset), `issuer` its\nissuing account (null for native), `decimals` always 7 on Stellar. A\nclient labels amounts with `code` and never assumes USDC."
+      },
       "AttestationRead": {
         "properties": {
           "attestation": {
@@ -6445,10 +7832,30 @@
             "pattern": "^[A-Za-z0-9_]{1,32}$",
             "title": "Agent Id"
           },
+          "max_amount_stroops": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000000000,
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Amount Stroops"
+          },
           "max_amount_usdc": {
-            "type": "number",
-            "maximum": 10000,
-            "exclusiveMinimum": 0,
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10000,
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Max Amount Usdc"
           },
           "ttl_seconds": {
@@ -6460,7 +7867,7 @@
           }
         },
         "type": "object",
-        "required": ["payer", "agent_id", "max_amount_usdc"],
+        "required": ["payer", "agent_id"],
         "title": "AuthorizeReq"
       },
       "AuthorizeXdrResponse": {
@@ -6619,6 +8026,38 @@
           "replaced"
         ],
         "title": "BindingResponse"
+      },
+      "CanaryView": {
+        "properties": {
+          "steps_today": {
+            "type": "integer",
+            "title": "Steps Today"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "per_day": {
+            "type": "integer",
+            "title": "Per Day"
+          },
+          "per_plan": {
+            "type": "integer",
+            "title": "Per Plan"
+          }
+        },
+        "type": "object",
+        "required": ["steps_today", "day", "per_day", "per_plan"],
+        "title": "CanaryView",
+        "description": "The canary counters and the caps they are held to (S2-11, D-17).\n\n`steps_today` counts the steps taken on `day` (UTC); a step on a later day\nstarts the count again. The caps are this deployment's settings, so the\nstatus read proves the configuration the gate enforces."
       },
       "ChargeReq": {
         "properties": {
@@ -7085,6 +8524,16 @@
             "maxLength": 500,
             "minLength": 3,
             "title": "Intent"
+          },
+          "spec": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnderstoodSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -7110,11 +8559,27 @@
           },
           "total_usdc": {
             "type": "number",
-            "title": "Total Usdc"
+            "title": "Total Usdc",
+            "default": 0
           },
           "total_eta": {
             "type": "number",
             "title": "Total Eta"
+          },
+          "total_stroops": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Stroops"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/AssetInfo"
           },
           "notices": {
             "items": {
@@ -7137,10 +8602,59 @@
             "type": "boolean",
             "title": "Planner Fallback",
             "default": false
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["low", "moderate", "complex"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
+          },
+          "understood_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnderstoodSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GuardSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanModels"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/PlanStage"
+            },
+            "type": "array",
+            "title": "Stages"
           }
         },
         "type": "object",
-        "required": ["plan_id", "intent", "steps", "total_usdc", "total_eta"],
+        "required": ["plan_id", "intent", "steps", "total_eta"],
         "title": "DecomposeResponse"
       },
       "DisputeChallengeReq": {
@@ -7408,6 +8922,39 @@
             "enum": ["postgres", "memory"],
             "title": "Store"
           },
+          "available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "unavailable_since": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Since"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
           "reconcile": {
             "$ref": "#/components/schemas/RefundReconcileReadiness"
           }
@@ -7415,7 +8962,7 @@
         "type": "object",
         "required": ["store", "reconcile"],
         "title": "DisputesReadiness",
-        "description": "Which store holds settlements and disputes in this process (D-063).\n\n`postgres` when DATABASE_URL is set, `memory` otherwise — and `memory`\nloses every settlement and dispute on restart (D-058), which is the check\nan operator runs after a deploy. The boot log names it too; this is for\nwhoever cannot read that log, or reads it after a restart took the line.\n\nThe KIND of store only, never the DSN or anything derived from it: the DSN\ncarries the database password. It reports the selection, not a live\nconnection — the probe dials nothing, and a Postgres that is unreachable\nis answered by the first request that needs it, loudly, never by a quiet\nfall back to memory.\n\nInformational, like `cold_start`: an in-memory store serves every request."
+        "description": "Which store holds settlements and disputes in this process (D-063).\n\n`postgres` when DATABASE_URL is set, `memory` otherwise — and `memory`\nloses every settlement and dispute on restart (D-058), which is the check\nan operator runs after a deploy. The boot log names it too; this is for\nwhoever cannot read that log, or reads it after a restart took the line.\n\nThe KIND of store only, never the DSN or anything derived from it: the DSN\ncarries the database password. The probe dials nothing — a probe that\nconnects would keep a serverless Postgres from ever suspending — so\n`available` is what this process last LEARNED from the calls it made\nanyway (requests and the refund reconcile sweep; `store_errors.store_health`):\nfalse from the first call that could not connect, which the API answered\n503 `store_unavailable`, until one gets through. `unavailable_since` (epoch\nseconds) and `cause` (the failure's class, e.g. InsufficientResourcesError\nfor a Neon project over its quota) say when and why, and are null while it\nis reachable. `available` is null on Postgres until a call has been made\nsince boot. An unreachable Postgres is never a quiet fall back to memory.\n\nInformational, like `cold_start`: an in-memory store serves every request,\nand an unreachable one fails only the routes that need it."
       },
       "DuplicateDisputeResponse": {
         "properties": {
@@ -8864,6 +10411,44 @@
         "title": "FundingQuote",
         "description": "How many pesos to pay to fund a workflow priced in USDC. `php_to_pay`\nincludes a safety buffer and is rounded up, so it always covers the target\nafter spread, fees, and step rounding."
       },
+      "GuardSummary": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": ["allow", "block", "needs_detail", "unavailable"],
+            "title": "Verdict"
+          },
+          "tier": {
+            "type": "string",
+            "enum": ["low", "moderate", "complex"],
+            "title": "Tier"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          }
+        },
+        "type": "object",
+        "required": ["verdict", "tier"],
+        "title": "GuardSummary",
+        "description": "The request check's verdict on this intent, as the buyer may see it.\n\nOnly `allow` is ever served on a plan; the other verdicts are refusals\n(422 `intent_blocked` / `intent_needs_detail`, 503 `intent_unavailable`).\nThe vocabulary is the check's whole set so a client can share one union\nbetween a plan and a refusal. Scores stay server-side."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -8884,6 +10469,175 @@
         "title": "HealthResponse",
         "description": "Liveness body: process facts only, never dependency status."
       },
+      "IngestContractReadiness": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "title": "Contract"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "last_ledger": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Ledger"
+          },
+          "stored_ledger": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored Ledger"
+          },
+          "lag_ledgers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lag Ledgers"
+          },
+          "gap": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap"
+          },
+          "last_event_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event At"
+          },
+          "buffered": {
+            "type": "integer",
+            "title": "Buffered"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contract",
+          "kind",
+          "last_ledger",
+          "stored_ledger",
+          "lag_ledgers",
+          "gap",
+          "last_event_at",
+          "buffered"
+        ],
+        "title": "IngestContractReadiness"
+      },
+      "IngestReadiness": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "last_tick_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Tick At"
+          },
+          "buffered": {
+            "type": "integer",
+            "title": "Buffered"
+          },
+          "store": {
+            "type": "string",
+            "title": "Store"
+          },
+          "available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "unavailable_since": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Since"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "contracts": {
+            "items": {
+              "$ref": "#/components/schemas/IngestContractReadiness"
+            },
+            "type": "array",
+            "title": "Contracts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "running",
+          "last_tick_at",
+          "buffered",
+          "store",
+          "available",
+          "contracts"
+        ],
+        "title": "IngestReadiness",
+        "description": "The chain ingester (S2-12) and its store, from memory: never a database read."
+      },
       "InvalidatedReputation": {
         "properties": {
           "agent_id": {
@@ -8902,6 +10656,187 @@
         "type": "object",
         "required": ["agent_id", "invalidated", "read_ttl_seconds"],
         "title": "InvalidatedReputation"
+      },
+      "KeepWarmReadiness": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["active", "paused"],
+            "title": "State"
+          },
+          "seconds_since_last_request": {
+            "type": "number",
+            "title": "Seconds Since Last Request"
+          },
+          "idle_pause_seconds": {
+            "type": "number",
+            "title": "Idle Pause Seconds"
+          },
+          "pausing_cells": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pausing Cells"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "seconds_since_last_request",
+          "idle_pause_seconds",
+          "pausing_cells"
+        ],
+        "title": "KeepWarmReadiness",
+        "description": "Whether the database-reading keep-warm schedules are running (/readiness).\n\n`state` is `paused` once no meaningful API request has arrived for\n`idle_pause_seconds` (KEEP_WARM_IDLE_PAUSE_SECONDS) — probes, this one\nincluded, do not count — and `active` otherwise. `pausing_cells` names\nthe schedules that stand down while paused; the rest keep running.\nInformational: a paused process serves every request, and the request\nresumes the schedules."
+      },
+      "LLMModels": {
+        "properties": {
+          "planner": {
+            "type": "string",
+            "title": "Planner"
+          },
+          "improver": {
+            "type": "string",
+            "title": "Improver"
+          },
+          "guard": {
+            "type": "string",
+            "title": "Guard"
+          },
+          "guard_fallback": {
+            "type": "string",
+            "title": "Guard Fallback"
+          },
+          "low": {
+            "type": "string",
+            "title": "Low"
+          },
+          "moderate": {
+            "type": "string",
+            "title": "Moderate"
+          },
+          "complex": {
+            "type": "string",
+            "title": "Complex"
+          }
+        },
+        "type": "object",
+        "required": [
+          "planner",
+          "improver",
+          "guard",
+          "guard_fallback",
+          "low",
+          "moderate",
+          "complex"
+        ],
+        "title": "LLMModels",
+        "description": "The model ids in force, by role and by tier."
+      },
+      "LLMPublicReadiness": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": ["anthropic", "openai"],
+            "title": "Provider"
+          },
+          "planning": {
+            "type": "string",
+            "enum": ["active", "paused"],
+            "title": "Planning"
+          },
+          "resets_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resets At"
+          }
+        },
+        "type": "object",
+        "required": ["provider", "planning", "resets_at"],
+        "title": "LLMPublicReadiness",
+        "description": "The model layer as anyone may see it on /readiness.\n\nWhether AI planning is running, and when a pause lifts — never how much\nhas been spent or what the cap is: those numbers would tell an abuser\nexactly how much budget is left to burn. The operator view adds them."
+      },
+      "LLMReadiness": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": ["anthropic", "openai"],
+            "title": "Provider"
+          },
+          "planning": {
+            "type": "string",
+            "enum": ["active", "paused"],
+            "title": "Planning"
+          },
+          "resets_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resets At"
+          },
+          "anthropic_key": {
+            "type": "boolean",
+            "title": "Anthropic Key"
+          },
+          "typesafe_key": {
+            "type": "boolean",
+            "title": "Typesafe Key"
+          },
+          "models": {
+            "$ref": "#/components/schemas/LLMModels"
+          },
+          "spend": {
+            "$ref": "#/components/schemas/LLMSpend"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "planning",
+          "resets_at",
+          "anthropic_key",
+          "typesafe_key",
+          "models",
+          "spend"
+        ],
+        "title": "LLMReadiness",
+        "description": "The model layer on /readiness for a caller holding the operator API key.\n\nInformational: `llm` alone gates readiness. Key fields say present or\nnot, never any part of a key."
+      },
+      "LLMSpend": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "spent_usd": {
+            "type": "number",
+            "title": "Spent Usd"
+          },
+          "cap_usd": {
+            "type": "number",
+            "title": "Cap Usd"
+          },
+          "paused": {
+            "type": "boolean",
+            "title": "Paused"
+          }
+        },
+        "type": "object",
+        "required": ["day", "spent_usd", "cap_usd", "paused"],
+        "title": "LLMSpend",
+        "description": "Today's spend (UTC) as this process holds it, against the cap."
       },
       "NetworkInfo": {
         "properties": {
@@ -9314,6 +11249,27 @@
         "title": "OrdersResponse",
         "description": "Envelope for the order-history list route."
       },
+      "OriginLockReadiness": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["off", "log", "enforce"],
+            "title": "Mode"
+          },
+          "would_block_total": {
+            "type": "integer",
+            "title": "Would Block Total"
+          },
+          "would_block_last_hour": {
+            "type": "integer",
+            "title": "Would Block Last Hour"
+          }
+        },
+        "type": "object",
+        "required": ["mode", "would_block_total", "would_block_last_hour"],
+        "title": "OriginLockReadiness",
+        "description": "The origin lock's mode and what it has refused, for /readiness (ADR 0017).\n\nIn `log` the counts are the requests it WOULD have refused — the number\nto watch go to zero, apart from strays, before switching to `enforce`. In\n`enforce` they are the refusals. From memory, this process only, since\nits boot. Informational, like the rest of the probe: a lock in any mode\nserves its frontend."
+      },
       "OverviewAgents": {
         "properties": {
           "registered": {
@@ -9573,7 +11529,12 @@
               "below_floor",
               "unbound_endpoint",
               "floor_relaxed",
-              "unreachable_endpoint"
+              "unreachable_endpoint",
+              "simulated_worker",
+              "external_not_routed",
+              "no_image_input",
+              "no_step_input",
+              "provider_unavailable"
             ],
             "title": "Reason Code",
             "default": "below_floor"
@@ -9627,6 +11588,67 @@
         "title": "PlanFloorNotice",
         "description": "One reputation-floor action taken while building a plan.\n\nSurfaced on DecomposeResponse so the buyer sees why a curated pipeline\nchanged shape rather than a silently reshuffled plan — story 3.02 renders\nthese. Additive with a safe default; clients that ignore it are unaffected."
       },
+      "PlanModels": {
+        "properties": {
+          "planner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner"
+          },
+          "improver": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Improver"
+          },
+          "guard": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guard"
+          },
+          "tiers": {
+            "$ref": "#/components/schemas/TierModels"
+          }
+        },
+        "type": "object",
+        "required": ["tiers"],
+        "title": "PlanModels",
+        "description": "Which model did each planning stage, by exact id. None for a stage\nthat did not run: the improver on a buyer-edited spec, the planner on a\ncurated demo kit."
+      },
+      "PlanStage": {
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": ["guard", "improve", "recheck", "plan"],
+            "title": "Stage"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg"
+          }
+        },
+        "type": "object",
+        "required": ["stage", "msg"],
+        "title": "PlanStage",
+        "description": "One line of how a plan was reached, in the order the stages ran."
+      },
       "PlanStep": {
         "properties": {
           "agent_id": {
@@ -9648,17 +11670,30 @@
           "rationale": {
             "type": "string",
             "title": "Rationale",
-            "description": "<= 20 words"
+            "description": "<= 30 words: this step's brief and what it hands to the next step"
           },
           "est_price_usdc": {
             "type": "number",
             "minimum": 0,
-            "title": "Est Price Usdc"
+            "title": "Est Price Usdc",
+            "default": 0
           },
           "est_eta_seconds": {
             "type": "number",
             "minimum": 0,
             "title": "Est Eta Seconds"
+          },
+          "price_stroops": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Stroops"
           },
           "rep_bps": {
             "anyOf": [
@@ -9736,16 +11771,95 @@
             "type": "boolean",
             "title": "Degraded",
             "default": false
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["low", "moderate", "complex"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
+          },
+          "executor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["built_in", "external"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executor"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "inputs_from": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inputs From"
           }
         },
         "type": "object",
-        "required": [
-          "agent_id",
-          "rationale",
-          "est_price_usdc",
-          "est_eta_seconds"
-        ],
+        "required": ["agent_id", "rationale", "est_eta_seconds"],
         "title": "PlanStep"
+      },
+      "ProbeView": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "at": {
+            "type": "number",
+            "title": "At"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "transport": {
+            "type": "string",
+            "title": "Transport"
+          },
+          "checks": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": ["id", "at", "ok", "transport", "checks"],
+        "title": "ProbeView"
       },
       "Quote": {
         "properties": {
@@ -10181,6 +12295,29 @@
             },
             "type": "object",
             "title": "Last Outcomes"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "next_run_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["boot", "claim", "retry", "fallback"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run Reason"
           }
         },
         "type": "object",
@@ -10192,7 +12329,7 @@
           "last_outcomes"
         ],
         "title": "RefundReconcileReadiness",
-        "description": "The refund reconcile sweep (services/refund_reconcile.py) and its last pass.\n\n`enabled` is both switches together — REFUND_RECONCILE_ENABLED and the\nDISPUTE_REFUNDS_ENABLED it depends on — and `running` whether the loop is\nalive in this process. The last pass is counts by action and nothing\nelse: no dispute ids and no hashes reach this unauthenticated route. A\nnonzero `history_gap`, `no_hash`, `not_this_refund`, `amount_mismatch`,\n`not_crediting`, `missing` or `lost_race` is a claim waiting on a human,\nand the log names it. `last_skipped` says why a pass read nothing, such\nas a deployment that cannot pay credits. Informational, like the rest."
+        "description": "The refund reconcile sweep (services/refund_reconcile.py) and its last pass.\n\n`enabled` is both switches together — REFUND_RECONCILE_ENABLED and the\nDISPUTE_REFUNDS_ENABLED it depends on — and `running` whether the loop is\nalive in this process. The last pass is counts by action and nothing\nelse: no dispute ids and no hashes reach this unauthenticated route. A\nnonzero `history_gap`, `no_hash`, `not_this_refund`, `amount_mismatch`,\n`not_crediting`, `missing` or `lost_race` is a claim waiting on a human,\nand the log names it. `last_skipped` says why a pass read nothing, such\nas a deployment that cannot pay credits. `next_run_at` and\n`next_run_reason` say when the loop runs again and why — `boot`, `claim`\n(a refund claim taken is old enough to judge), `retry` (the last pass left\none it can still finish) or `fallback` (REFUND_RECONCILE_INTERVAL_SECONDS)\n— both null while it is not running. Informational, like the rest."
       },
       "RegisterAgentReq": {
         "properties": {
@@ -10866,6 +13003,59 @@
               }
             ],
             "title": "Unpaid Reason"
+          },
+          "planned": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "charged": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returned": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
+          },
+          "payee_role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["platform_treasury", "operator"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee Role"
           }
         },
         "type": "object",
@@ -10880,6 +13070,57 @@
         ],
         "title": "SettlementStepView",
         "description": "One settled step, and what disputing it would credit.\n\nExists because the trace a buyer reads is evicted from memory long before\ntheir window closes, and this is read off the settlement record instead —\nso it is the one account that survives of which agent ran each step, what\nit was charged, whether it delivered and what it produced. A mirror of\n`dispute_store.SettlementStep` rather than the dataclass itself, for\n`DisputeResponse`'s reason.\n\n`creditable_usdc` is computed HERE, with the refund's own rule, so the\nreceipt never re-derives the rounding: it is the figure `open_dispute`\nwould freeze onto a dispute opened now. What an uphold transfers is also\nbounded by the settled total (`refund_svc.creditable_for`), so this is the\nceiling the buyer is shown, never a sum the platform could exceed.\n\n`output_summary` is untrusted — an external agent's own words — and is the\nline the world-readable trace already showed for the step, cleaned to\n`OUTPUT_SUMMARY_MAX_CHARS` by its writer before it was stored. It is passed\nthrough verbatim and escaped on render like every other stored string.\nNone for a step that delivered nothing, and for every settlement recorded\nbefore 4.05."
+      },
+      "SettlementTotals": {
+        "properties": {
+          "authorized": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planned": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "charged": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "returned": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "surplus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": ["authorized", "planned", "charged", "returned", "surplus"],
+        "title": "SettlementTotals",
+        "description": "A settlement's money in total, reconciled to the stroop (ADR 0015).\n\n`charged + returned == authorized`, exactly: the settle pays `charged` out\nof the buyer's custody and hands the rest back in the same transaction.\n`returned` is the undelivered and unpaid steps' planned prices plus the\n`surplus` — anything authorized above the plan's total. Null where the\nrecord does not know the figure (a v1 settlement read no authorization;\na record from before ADR 0015 kept no plan prices)."
       },
       "SettlementView": {
         "properties": {
@@ -10934,6 +13175,19 @@
           },
           "policy": {
             "$ref": "#/components/schemas/CreditPolicy"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/AssetInfo"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettlementTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -11016,6 +13270,18 @@
             "type": "string",
             "enum": ["pending", "running", "complete", "failed"],
             "title": "Status"
+          },
+          "spent_stroops": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Stroops"
           },
           "started_at": {
             "type": "number",
@@ -11235,6 +13501,18 @@
             "enum": ["pending", "running", "complete", "failed"],
             "title": "Status"
           },
+          "spent_stroops": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Stroops"
+          },
           "started_at": {
             "type": "number",
             "title": "Started At"
@@ -11315,6 +13593,26 @@
         "title": "TaskSummary",
         "description": "A task without its artifact — the shape the task list is served in.\n\nAn artifact carries `files[*].content` plus a byte-identical `preview_html`\n(30–38 KB for a baked kit), so a completed task is ~70 KB. The dashboard\npolls the list every 5s and reads none of it, which made a full list ~1.4 MB\nper poll per open tab. Listing summaries keeps the poll cheap; the payload\nis served by GET /tasks/{id}/artifact, the one place it is actually read."
       },
+      "TierModels": {
+        "properties": {
+          "low": {
+            "type": "string",
+            "title": "Low"
+          },
+          "moderate": {
+            "type": "string",
+            "title": "Moderate"
+          },
+          "complex": {
+            "type": "string",
+            "title": "Complex"
+          }
+        },
+        "type": "object",
+        "required": ["low", "moderate", "complex"],
+        "title": "TierModels",
+        "description": "The model a built-in worker runs a step of each tier on, at plan time."
+      },
       "TraceLine": {
         "properties": {
           "t": {
@@ -11360,6 +13658,39 @@
         "type": "object",
         "required": ["t", "level", "msg"],
         "title": "TraceLine"
+      },
+      "TreasuryReadiness": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "agents": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "registered",
+                "mismatch",
+                "foreign_owner",
+                "unregistered",
+                "unread"
+              ]
+            },
+            "type": "object",
+            "title": "Agents"
+          }
+        },
+        "type": "object",
+        "required": ["address", "agents"],
+        "title": "TreasuryReadiness",
+        "description": "The platform treasury and what the registry says of each built-in agent (ADR 0016).\n\n`address` is the team register's platform treasury — the owner the built-in\nagents are registered to, and the only account a built-in step is ever\npaid to — or null when the register names none (or names two). `agents`\nis each built-in agent's verdict from the registry mirror's latest pass:\nregistered | mismatch | foreign_owner | unregistered | unread. From memory,\nnever a read on the probe's path. Informational: a plan prices from the\ncatalog whatever it says, and a step is paid only when the settle-time\n`owner_of` is the treasury."
       },
       "UnbindChallengeResponse": {
         "properties": {
@@ -11439,6 +13770,53 @@
         "required": ["agent_id", "owner", "was_bound", "unbound_at"],
         "title": "UnbindResponse"
       },
+      "UnderstoodSpec": {
+        "properties": {
+          "goal": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Goal"
+          },
+          "deliverable": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Deliverable"
+          },
+          "constraints": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Constraints"
+          },
+          "done_criteria": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Done Criteria"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Summary"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["goal", "deliverable", "summary"],
+        "title": "UnderstoodSpec",
+        "description": "What the request was understood as: the improved prompt, as data.\n\nServed on a decompose response as `understood_as` and accepted back as\n`spec` on the next request once the buyer has corrected it. Either way it\nis untrusted text — written by a model from the buyer's words, or by the\nbuyer — so it is fenced before any model reads it and re-checked first."
+      },
       "UpdatePriceReq": {
         "properties": {
           "owner": {
@@ -11462,6 +13840,42 @@
         "type": "object",
         "required": ["owner", "agent_id", "price_usdc"],
         "title": "UpdatePriceReq"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": ["loc", "msg", "type"],
+        "title": "ValidationError"
       },
       "WebhookRegisterRequest": {
         "properties": {
@@ -11585,6 +13999,32 @@
           },
           "registry": {
             "$ref": "#/components/schemas/RegistryReadiness"
+          },
+          "treasury": {
+            "$ref": "#/components/schemas/TreasuryReadiness"
+          },
+          "origin_lock": {
+            "$ref": "#/components/schemas/OriginLockReadiness"
+          },
+          "keep_warm": {
+            "$ref": "#/components/schemas/KeepWarmReadiness"
+          },
+          "admission": {
+            "$ref": "#/components/schemas/AdmissionReadiness"
+          },
+          "ingest": {
+            "$ref": "#/components/schemas/IngestReadiness"
+          },
+          "orchestrator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LLMReadiness"
+              },
+              {
+                "$ref": "#/components/schemas/LLMPublicReadiness"
+              }
+            ],
+            "title": "Orchestrator"
           }
         },
         "type": "object",
@@ -11598,7 +14038,13 @@
           "ratings",
           "disputes",
           "escrow",
-          "registry"
+          "registry",
+          "treasury",
+          "origin_lock",
+          "keep_warm",
+          "admission",
+          "ingest",
+          "orchestrator"
         ],
         "title": "ReadinessResponse",
         "description": "Per-dependency readiness report. No live network calls, so the probe\nstays cheap and deterministic: everything is config-derived except\n`ratings`, which reports the rating writer's last cached chain read."
