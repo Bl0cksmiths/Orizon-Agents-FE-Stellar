@@ -230,6 +230,26 @@ test("a tagged wildcard must fit the contract", () => {
   assert.deepEqual([...narrowed.wildcards.get("$.ttl_seconds")], ["integer"]);
 });
 
+test("format date is checked as an RFC 3339 full-date", () => {
+  const date = {
+    anyOf: [{ type: "string", format: "date" }, { type: "null" }],
+  };
+  assert.deepEqual(v.validate(date, "2026-12-18").errors, []);
+  assert.deepEqual(v.validate(date, null).errors, []);
+  for (const bad of [
+    "2026-02-30",
+    "2026-13-01",
+    "18/12/2026",
+    "2026-12-18T00:00:00Z",
+  ]) {
+    assert.notDeepEqual(
+      v.validate({ type: "string", format: "date" }, bad).errors,
+      [],
+      bad,
+    );
+  }
+});
+
 test("a keyword outside the subset is refused, not ignored", () => {
   assert.throws(
     () => v.validate({ type: "string", format: "email" }, "x"),
