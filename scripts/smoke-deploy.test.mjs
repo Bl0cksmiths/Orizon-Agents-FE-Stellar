@@ -270,6 +270,50 @@ test("exits 1 when production runs a contract the book does not list", async () 
   assert.doesNotMatch(out, /NEXT_PUBLIC_API_BASE/);
 });
 
+test("prints book contracts the backend does not report yet as pending, and passes", async () => {
+  // The book after the escrow v3 deploy, against a backend not yet configured
+  // for it: no v3 ids in `contracts`, and `usdc_sac: null`.
+  const v3 = join(scratch, "contracts-v3");
+  mkdirSync(v3);
+  writeFileSync(
+    join(v3, "addresses.json"),
+    JSON.stringify({
+      ...BOOK,
+      payment_escrow_v3_xlm: id("X"),
+      payment_escrow_v3_usdc: id("U"),
+      usdc_sac: id("D"),
+    }),
+  );
+  const { code, out } = await smoke(
+    await origin({
+      ...HEALTHY,
+      "/api/stellar/network": { ...NETWORK, usdc_sac: null },
+    }),
+    { ORIZON_CONTRACTS_DIR: v3 },
+  );
+  assert.equal(code, 0, out);
+  assert.match(out, new RegExp(`all ${TOTAL} checks passed`));
+  // Pending rows are never counted as matched.
+  assert.match(
+    out,
+    /✓ contract parity → 3 live contract ids match .*addresses\.json, 3 pending until the backend reports them/,
+  );
+  for (const [name, value] of [
+    ["payment_escrow_v3_usdc", id("U")],
+    ["payment_escrow_v3_xlm", id("X")],
+    ["usdc_sac", id("D")],
+  ]) {
+    assert.match(
+      out,
+      new RegExp(
+        `\\n {4}pend  ${name}  ${value} \\(not reported by the backend yet\\)`,
+      ),
+    );
+    assert.doesNotMatch(out, new RegExp(` ok  ${name} `));
+  }
+  assert.match(out, new RegExp(` {6}ok  asset_sac  ${BOOK.asset_sac}`));
+});
+
 test("exits 1, never skips, when the address book is missing", async () => {
   const { code, out } = await smoke(await origin(HEALTHY), {
     ORIZON_CONTRACTS_DIR: join(scratch, "absent"),
