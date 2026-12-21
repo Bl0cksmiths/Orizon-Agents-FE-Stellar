@@ -91,10 +91,28 @@ function canonicalContractIds(book) {
 export const ESCROW_V2_KEY = "payment_escrow_v2";
 
 /**
+ * Book contracts the live backend reports only once it is configured for them.
+ *
+ * The escrow v3 instances and the USDC SAC are recorded in the address book
+ * the day they are deployed, but the backend names them only after its own
+ * environment is set and the next deploy ships (S2-21). Absent from the live
+ * response, such a contract is a pending row: visible, never counted as
+ * checked, and not a failure. Present, it is held to the book exactly like
+ * every other id — a wrong or empty one fails.
+ */
+export const ROLLOUT_KEYS = Object.freeze([
+  "payment_escrow_v3_xlm",
+  "payment_escrow_v3_usdc",
+  "usdc_sac",
+]);
+
+/**
  * Every contract id the live backend reports, under its address-book name.
  * The `contracts` map carries the Orizon contracts; the native asset's SAC is
  * a contract id too, reported beside it as `asset_sac` — the same name the
- * address book uses. Null when the response has no contracts map at all.
+ * address book uses. The USDC SAC is reported the same way as `usdc_sac`, and
+ * is `null` until the backend is configured for it, which reads as not
+ * reported. Null when the response has no contracts map at all.
  *
  * @param {any} live
  * @returns {Map<string, unknown> | null}
@@ -110,6 +128,9 @@ function liveContractIds(live) {
   }
   const ids = new Map(Object.entries(contracts));
   if (Object.hasOwn(live, "asset_sac")) ids.set("asset_sac", live.asset_sac);
+  if (Object.hasOwn(live, "usdc_sac") && live.usdc_sac !== null) {
+    ids.set("usdc_sac", live.usdc_sac);
+  }
   return ids;
 }
 
@@ -121,7 +142,7 @@ function show(id) {
 }
 
 /**
- * @typedef {{ name: string, live: unknown, canonical: string | undefined, ok: boolean }} ParityRow
+ * @typedef {{ name: string, live: unknown, canonical: string | undefined, ok: boolean, pending: boolean }} ParityRow
  * @typedef {{ network: "testnet" | "mainnet" | null, rows: ParityRow[], problems: string[] }} Parity
  */
 
@@ -135,7 +156,9 @@ function show(id) {
  * wired to; one the backend reports but the book does not know is a deployment
  * nobody recorded; an empty id is the backend's unset default. All of them
  * fail: a comparison that skips what it cannot match is how a parity check
- * ends up comparing nothing and passing.
+ * ends up comparing nothing and passing. The one exception is a ROLLOUT_KEYS
+ * contract the book records and the backend does not report yet: that row is
+ * `pending`, passes, and is printed as such.
  *
  * @param {any} live  body of GET /api/stellar/network
  * @param {any} book  the parsed address book for `canonicalNetwork(live.network)`
@@ -196,10 +219,14 @@ export function compareLiveContracts(live, book) {
   const rows = names.map((name) => {
     const canonical = canonicalIds.get(name);
     const liveId = liveIds.get(name);
+    const pending =
+      ROLLOUT_KEYS.includes(name) &&
+      canonical !== undefined &&
+      liveId === undefined;
     // `canonical` is a validated strkey whenever it is defined, so equality
     // alone rules out a missing, empty or non-string live id.
-    const ok = canonical !== undefined && liveId === canonical;
-    return { name, live: liveId, canonical, ok };
+    const ok = pending || (canonical !== undefined && liveId === canonical);
+    return { name, live: liveId, canonical, ok, pending };
   });
 
   return {
