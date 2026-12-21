@@ -1,5 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { mockApi, mockPlan } from "./mocks";
+import { overflowingDescendants } from "./plan-fixtures";
 
 test.describe("orchestrator", () => {
   test("/app/orchestrator decomposes an intent into a mocked 3-step plan", async ({
@@ -95,6 +96,108 @@ test.describe("orchestrator", () => {
       await expect(
         page.getByRole("heading", { name: /execution plan/i }),
       ).toHaveCount(0);
+    });
+  }
+});
+
+/**
+ * The selection record on each step (S2-24): who else was considered, their
+ * measured record, and why this agent. Collapsed under the step, one
+ * disclosure per step, against the mocked plan's records.
+ */
+test.describe("orchestrator — why this agent", () => {
+  async function decompose(page: Page): Promise<void> {
+    await mockApi(page);
+    await page.goto("/app/orchestrator");
+    await page
+      .getByRole("textbox", { name: /intent/i })
+      .fill("code a calculator web app");
+    await page.getByRole("button", { name: /decompos/i }).click();
+    await expect(page.locator("ol").getByRole("listitem")).toHaveCount(
+      mockPlan.steps.length,
+    );
+  }
+
+  const step = (page: Page, n: number) =>
+    page.locator("ol").getByRole("listitem").nth(n);
+  const disclosure = (page: Page, n: number) =>
+    step(page, n).getByRole("button", {
+      name: `Why this agent for step ${n + 1}`,
+    });
+
+  test("each step opens its own record, shortlist first", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await decompose(page);
+    for (const n of [0, 1, 2]) {
+      await expect(disclosure(page, n)).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+    }
+
+    await disclosure(page, 1).click();
+    await expect(disclosure(page, 1)).toHaveAttribute("aria-expanded", "true");
+    const record = step(page, 1);
+    await expect(record).toContainText(
+      "The planner's reason: “strongest delivery record for interface layouts”",
+    );
+    const shortlist = record.getByRole("table", {
+      name: /shortlisted for the design role/,
+    });
+    await expect(shortlist.getByRole("rowheader")).toHaveText([
+      /design\.figma \(chosen\)platform agent/,
+      /Weather Botoperator agent/,
+    ]);
+    await expect(shortlist.locator("tr[aria-current=true]")).toHaveCount(1);
+    await expect(record).toContainText(
+      "2 other agents considered for the design role did not make the shortlist: 1 below the reputation floor, 1 not admitted yet.",
+    );
+    // A canary agent with five counted dispatches has a score to show.
+    await expect(
+      shortlist.getByRole("row", { name: /Weather Bot/ }).getByRole("cell"),
+    ).toHaveText(["71", "83%", "5.2s", "≤7%", "4"]);
+
+    // The other steps stay shut.
+    await expect(disclosure(page, 0)).toHaveAttribute("aria-expanded", "false");
+    await expect(step(page, 0).getByRole("table")).toHaveCount(0);
+  });
+
+  test("a step chosen below the floor says so, and a prior reads as an estimate", async ({
+    page,
+  }) => {
+    await decompose(page);
+    await disclosure(page, 0).click();
+    await expect(step(page, 0)).toContainText(
+      "It was the only agent considered for the brand brief role.",
+    );
+    await expect(
+      step(page, 0)
+        .getByRole("row", { name: /seo\.brief/ })
+        .getByRole("cell"),
+    ).toHaveText([/^69\s*estimate$/, "—", "—", "≤7%", "0"]);
+
+    await disclosure(page, 2).click();
+    await expect(
+      step(page, 2).getByRole("rowheader", { name: /code\.next \(chosen\)/ }),
+    ).toBeVisible();
+    await expect(step(page, 2)).toContainText("▾ below floor");
+  });
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`the open record stays inside the card at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await decompose(page);
+      for (const n of [0, 1, 2]) await disclosure(page, n).click();
+      await expect(step(page, 1).getByRole("table")).toBeVisible();
+      const card = page.locator("div.glow-card").filter({
+        has: page.getByRole("heading", { name: /execution plan/i }),
+      });
+      expect(await overflowingDescendants(card)).toEqual([]);
     });
   }
 });
