@@ -168,6 +168,40 @@ describe("WhyThisAgent — the shortlist table", () => {
     ]);
   });
 
+  // Selection's rank order is the story: the chosen agent can sit second,
+  // behind a higher-ranked agent the planner passed over, and a table that
+  // re-sorted by name or score would tell a different one.
+  it("keeps the backend's rank order, with the chosen agent once", () => {
+    render(
+      <WhyThisAgent
+        step={step({
+          candidates: [
+            candidate({ agent_id: "zeta", agent_name: "zeta", score: 5100 }),
+            candidate({
+              agent_name: "copywrite.v3",
+              score: 9800,
+              chosen: true,
+            }),
+            candidate({ agent_id: "alpha", agent_name: "alpha", score: 7000 }),
+            out("aaa", "below_floor"),
+          ],
+        })}
+        index={0}
+      />,
+    );
+    open();
+    const rows = screen
+      .getAllByRole("row")
+      .filter((r) => r.querySelector("th[scope=row]"));
+    expect(rows.map((r) => r.querySelector("th")?.textContent)).toEqual([
+      "zetaplatform agent",
+      "✓ copywrite.v3 (chosen)platform agent",
+      "alphaplatform agent",
+    ]);
+    expect(rows.filter((r) => r.hasAttribute("aria-current"))).toHaveLength(1);
+    expect(rows[1].getAttribute("aria-current")).toBe("true");
+  });
+
   it("marks the chosen row for assistive tech, not by colour alone", () => {
     render(<WhyThisAgent step={step({})} index={0} />);
     open();
