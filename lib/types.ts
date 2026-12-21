@@ -304,7 +304,11 @@ export type ExclusionReason =
    *  review with no build, a translation with no target language). */
   | "no_step_input"
   /** An agent whose model provider is down. */
-  | "provider_unavailable";
+  | "provider_unavailable"
+  /** A bound operator agent whose admission state is neither canary nor
+   *  admitted, left out while routing follows admission (`ROUTING_MODE`).
+   *  Not a reputation verdict: its `lower_bound_bps` is null on purpose. */
+  | "not_admitted";
 
 /** One reputation-floor action taken while building the plan
  * (`PlanFloorNotice` in the backend's app/schemas.py). `replacement_*` are
