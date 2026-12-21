@@ -170,7 +170,7 @@ export function WhyThisAgent({
                     Disputes
                   </th>
                   <th scope="col" className={head}>
-                    Settled jobs
+                    Jobs
                   </th>
                 </tr>
               </thead>
