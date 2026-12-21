@@ -119,6 +119,21 @@ const escrowPins = readJson(
 );
 const CANONICAL_ESCROW_KEY = "payment_escrow_v2";
 
+// The escrow v3 pins (lib/escrow-v3-address.ts): one instance per asset,
+// recorded by `make deploy-escrow-v3` as `payment_escrow_v3_xlm` and
+// `payment_escrow_v3_usdc`. Per network, null until escrow v3 reaches it,
+// then an { xlm, usdc } map whose entries are each null until that instance
+// is deployed, then its id — held to the book like the v2 pin. Every segment
+// and both assets must be present, so a typo cannot read as "null".
+const escrowV3Pins = readJson(
+  join(root, "lib", "escrow-v3-address.json"),
+  "The escrow v3 pins",
+);
+const CANONICAL_ESCROW_V3_KEYS = [
+  ["xlm", "payment_escrow_v3_xlm"],
+  ["usdc", "payment_escrow_v3_usdc"],
+];
+
 const rows = [];
 let failed = false;
 let compared = 0;
@@ -190,6 +205,63 @@ for (const { segment, file, network } of MIRRORS) {
       theirs: theirs ?? `no "${CANONICAL_ESCROW_KEY}" in ${file}`,
     });
   }
+
+  const v3 = escrowV3Pins[segment];
+  if (v3 === undefined) {
+    fail(
+      `lib/escrow-v3-address.json is missing the "${segment}" entry. Set it to ` +
+        'null until escrow v3 is deployed on that network, then to { "xlm", "usdc" }.',
+    );
+  }
+  if (v3 === null) {
+    rows.push({
+      ok: true,
+      pending: true,
+      contract: "escrow v3 pins",
+      segment,
+      mine: "not pinned — escrow v3 is not deployed on this network yet",
+      theirs: "",
+    });
+    continue;
+  }
+  if (typeof v3 !== "object" || Array.isArray(v3)) {
+    fail(
+      `lib/escrow-v3-address.json "${segment}" must be null or { "xlm", "usdc" }, ` +
+        `not ${JSON.stringify(v3)}.`,
+    );
+  }
+  for (const [asset, key] of CANONICAL_ESCROW_V3_KEYS) {
+    const pin = v3[asset];
+    if (pin === undefined) {
+      fail(
+        `lib/escrow-v3-address.json has no "${asset}" pin under "${segment}". ` +
+          "Set it to null until that instance is deployed, then to its id.",
+      );
+    }
+    const contract = `escrow v3 ${asset} pin`;
+    if (pin === null) {
+      rows.push({
+        ok: true,
+        pending: true,
+        contract,
+        segment,
+        mine: `not pinned — escrow v3 ${asset} is not deployed on this network yet`,
+        theirs: "",
+      });
+      continue;
+    }
+    compared += 1;
+    const theirs = canonical[key];
+    const ok = pin === theirs;
+    if (!ok) failed = true;
+    rows.push({
+      ok,
+      contract,
+      segment,
+      mine: String(pin),
+      theirs: theirs ?? `no "${key}" in ${file}`,
+    });
+  }
 }
 
 // A run that compared nothing is not a passing run. The loops above can only
@@ -242,12 +314,15 @@ const networkOf = new Map(
 
 /** How the README's tables name each contract, against its book key. */
 const README_LABELS = [
+  ["PaymentEscrow v3 XLM", "payment_escrow_v3_xlm"],
+  ["PaymentEscrow v3 USDC", "payment_escrow_v3_usdc"],
   ["PaymentEscrow v2", "payment_escrow_v2"],
   ["PaymentEscrow", "payment_escrow"],
   ["AgentRegistry", "agent_registry"],
   ["AttestationRegistry", "attestation_registry"],
   ["ReputationLedger", "reputation_ledger"],
   ["Asset SAC", "asset_sac"],
+  ["USDC SAC", "usdc_sac"],
 ];
 
 const EXPLORER_LINK =
@@ -262,7 +337,9 @@ readmeLines.forEach((line, index) => {
   const named = README_LABELS.filter(([label]) =>
     new RegExp(`\\b${label}\\b`).test(line),
   );
-  // "PaymentEscrow v2" also contains "PaymentEscrow": the longer name wins.
+  // "PaymentEscrow v2" (and each v3 label) also contains "PaymentEscrow": the
+  // longer name wins. Labels are compiled unescaped, so none may hold a regex
+  // metacharacter such as a parenthesis.
   const labels = named.filter(
     ([label]) =>
       !named.some(([other]) => other !== label && other.includes(label)),
