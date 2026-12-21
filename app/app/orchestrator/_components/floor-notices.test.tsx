@@ -20,6 +20,7 @@ import { FloorSummary } from "./floor-summary";
 import {
   isFloorAction,
   isMissingInput,
+  isNotAdmitted,
   isRoutingPolicy,
   isUnreachable,
 } from "./floor-notices";
@@ -221,6 +222,72 @@ describe("isUnreachable — an endpoint that failed its health check", () => {
     expect(text).not.toContain("lower bound");
     expect(text).not.toContain("No reputation entry exists");
     expect(text).not.toContain("The reputation floor acted on");
+  });
+});
+
+describe("isNotAdmitted — an operator agent admission has not let through", () => {
+  /** A bound operator agent whose admission state is neither canary nor
+   *  admitted. Its bound is null on purpose: no reputation verdict was taken. */
+  const NOT_ADMITTED = {
+    reason_code: "not_admitted",
+    lower_bound_bps: null,
+    reason: "admission state is bound, not routable",
+  };
+
+  it.each([
+    ["not_admitted", true],
+    ["unbound_endpoint", false],
+    ["below_floor", false],
+  ] as const)("%s → %s", (code, expected) => {
+    const [n] = screened([wire("a", { reason_code: code })]).notices ?? [];
+    expect(isNotAdmitted(n)).toBe(expected);
+    if (expected) expect(isFloorAction(n)).toBe(false);
+  });
+
+  it("is said apart in the summary, never as the floor acting", () => {
+    const plan = screened([
+      wire("a"),
+      wire("b", NOT_ADMITTED),
+      wire("c", NOT_ADMITTED),
+    ]);
+    const { container } = render(<FloorSummary plan={plan} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain("the floor acted on 1 agent");
+    expect(text).toContain(
+      "2 operator agents that have not passed admission yet were left out",
+    );
+  });
+
+  it("wears its own mark in the panel, with no numbers row", () => {
+    const plan = screened([wire("a", NOT_ADMITTED)]);
+    const { container } = render(<ExclusionsPanel plan={plan} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain("not admitted");
+    expect(text).toContain("1 not admitted yet");
+    expect(text).toContain(
+      "It has not passed admission yet: its admission state is neither canary nor admitted, so it is not routable. That is not a verdict on its reputation.",
+    );
+    expect(text).toContain(
+      "These agents have not passed admission yet, so they were not offered to the planner.",
+    );
+    expect(text).not.toContain("none on record");
+    expect(text).not.toContain("lower bound");
+    expect(text).not.toContain("No reputation entry exists");
+    expect(text).not.toContain("The reputation floor acted on");
+  });
+
+  it("is counted apart in both sections beside a floor action", () => {
+    const plan = screened([wire("a"), wire("b", NOT_ADMITTED)]);
+    expect(summaryCount(plan)).toBe(1);
+    expect(panelCount(plan)).toBe(1);
+    const { container } = render(<ExclusionsPanel plan={plan} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain(
+      "The reputation floor acted on some of these agents",
+    );
+    expect(text).toContain(
+      "Those marked “not admitted” have not passed admission yet",
+    );
   });
 });
 
