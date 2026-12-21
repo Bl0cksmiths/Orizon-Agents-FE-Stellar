@@ -104,7 +104,10 @@ export function WhyThisAgent({
   const excluded = excludedText(view, role);
 
   return (
-    <div className="basis-full sm:pl-12">
+    // min-w-0: a flex item's automatic minimum is its content's, so without
+    // it the table would widen the step row past the card instead of
+    // scrolling inside its own region.
+    <div className="min-w-0 basis-full sm:pl-12">
       {/* The accessible name does not change when open: `aria-expanded`
           carries that, and the caret is decoration. The step number tells
           one plan's several disclosures apart for a screen reader. */}
