@@ -343,5 +343,6 @@ describe("reasonCounts", () => {
       ),
     ).toEqual([]);
     expect(reasonCounts(undefined, notChosenDetail)).toEqual([]);
+    expect(reasonCounts(null, notChosenDetail)).toEqual([]);
   });
 });
