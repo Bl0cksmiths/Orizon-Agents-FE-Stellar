@@ -150,7 +150,9 @@ export function WhyThisAgent({
             <table className="w-full font-mono text-[10px] sm:text-[11px]">
               <caption className="sr-only">
                 Agents shortlisted for the {role} role, with their measured
-                record
+                record: score out of 100, share of work delivered, 90th
+                percentile time, the bound on their dispute rate, and settled
+                jobs
               </caption>
               <thead>
                 <tr className="text-muted">
