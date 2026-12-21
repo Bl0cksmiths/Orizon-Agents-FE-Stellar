@@ -33,7 +33,22 @@ import { focusRing } from "@/lib/ui";
 const cell = "whitespace-nowrap py-1 pr-2 text-right align-top sm:pr-3";
 const head = "py-1 pr-2 text-right align-bottom font-normal sm:pr-3";
 
+/** The line under an agent's name: who runs it, and what its score rests
+ *  on when that was not a fresh reading. Set here rather than in the score
+ *  column because this one wraps, so the figures stay narrow on a phone. */
+function subLine(row: SelectionRow): string | null {
+  const runBy =
+    row.runBy === null
+      ? null
+      : row.runBy === "operator"
+        ? "operator agent"
+        : "platform agent";
+  const parts = [runBy, row.scoreNote].filter((p) => p !== null);
+  return parts.length === 0 ? null : parts.join(" · ");
+}
+
 function CandidateRow({ row }: Readonly<{ row: SelectionRow }>) {
+  const sub = subLine(row);
   return (
     <tr
       aria-current={row.chosen ? "true" : undefined}
@@ -52,20 +67,11 @@ function CandidateRow({ row }: Readonly<{ row: SelectionRow }>) {
         )}
         {row.name}
         {row.chosen && <span className="sr-only"> (chosen)</span>}
-        {row.runBy !== null && (
-          <span className="block text-[10px] text-muted">
-            {row.runBy === "operator" ? "operator agent" : "platform agent"}
-          </span>
+        {sub !== null && (
+          <span className="block text-[10px] text-muted">{sub}</span>
         )}
       </th>
-      <td className={cell}>
-        {row.score}
-        {/* Under the number, not beside it: the column stays narrow enough
-            for a phone. */}
-        {row.scoreNote !== null && (
-          <span className="block text-[10px] text-muted">{row.scoreNote}</span>
-        )}
-      </td>
+      <td className={cell}>{row.score}</td>
       <td className={cell}>{row.delivered}</td>
       <td className={cell}>{row.p90}</td>
       <td className={cell}>{row.disputes}</td>
