@@ -322,8 +322,9 @@ function NoticeRow({
   // Left out on its endpoint's health, not its standing: no bound was
   // consulted either, and its null says nothing about its ratings.
   const unreachable = isUnreachable(notice);
-  // Left out by how plans are built: no bound was read, no floor compared.
-  const policy = isPlanShaping(notice);
+  // Left out by how plans are built, or because admission has not let the
+  // agent through: either way no bound was read and no floor compared.
+  const policy = isPlanShaping(notice) || isNotAdmitted(notice);
   const mark = markOf(notice);
 
   const bound = notice.lower_bound_bps;
