@@ -144,6 +144,75 @@ describe("readStepSelection — the shortlist and the rest", () => {
     expect(view?.excludedTotal).toBe(0);
   });
 
+  // The backend sends the shortlist in selection's rank order, newcomer slot
+  // last. Re-sorting by id or score would show a different ranking from the
+  // one that picked the agent.
+  it("keeps selection's rank order, never the ids' or the scores'", () => {
+    const view = readStepSelection(
+      selection({
+        candidates: [
+          candidate({ agent_id: "zeta", rank: 1, score: 6000 }),
+          candidate({ agent_id: "alpha", rank: 2, score: 9000, chosen: true }),
+          candidate({
+            agent_id: "mid",
+            rank: 3,
+            score: null,
+            exploration: true,
+          }),
+          candidate({
+            agent_id: "aaa",
+            rank: null,
+            shortlisted: false,
+            eligible: false,
+            exclusion: "below_floor",
+          }),
+        ],
+      }),
+    );
+    expect(view?.rows.map((r) => r.agentId)).toEqual(["zeta", "alpha", "mid"]);
+  });
+
+  // Listed after the shortlist and before the capped excluded rows: however
+  // many were cut, the chosen agent is one row, and never counted as left off.
+  it("lists the chosen agent exactly once, past any cut", () => {
+    const out = (agent_id: string) =>
+      candidate({
+        agent_id,
+        shortlisted: false,
+        eligible: false,
+        exclusion: "below_floor",
+      });
+    const view = readStepSelection(
+      selection({
+        path: "fallback",
+        candidates: [
+          candidate({ agent_id: "first" }),
+          candidate({ agent_id: "second" }),
+          candidate({
+            agent_id: "backstop",
+            shortlisted: false,
+            eligible: false,
+            exclusion: "not_admitted",
+            chosen: true,
+          }),
+          out("x1"),
+          out("x2"),
+        ],
+        excluded_more: 9,
+      }),
+    );
+    expect(view?.rows.map((r) => [r.agentId, r.chosen])).toEqual([
+      ["first", false],
+      ["second", false],
+      ["backstop", true],
+    ]);
+    expect(view?.rows.filter((r) => r.chosen)).toHaveLength(1);
+    expect(view?.excludedTotal).toBe(11);
+    expect(view?.excludedBy).toEqual([
+      { label: "below the reputation floor", count: 2 },
+    ]);
+  });
+
   it("counts the unitemised beyond the listed, and groups the listed", () => {
     const out = (agent_id: string, exclusion: string) =>
       candidate({ agent_id, shortlisted: false, eligible: false, exclusion });
