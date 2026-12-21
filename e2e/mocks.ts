@@ -272,8 +272,11 @@ export const mockPlan = {
             exclusion: "below_floor",
             shortlisted: false,
           }),
-          mockCandidate("unbound_bot", {
-            agent_name: "Unbound Bot",
+          // Bound, so it reaches selection, but not probed yet: admission
+          // has not let it through. (`unbound_bot` could not be here at all:
+          // an agent with no endpoint is never a candidate.)
+          mockCandidate("awaiting_probe_bot", {
+            agent_name: "Awaiting Probe Bot",
             executor: "external",
             admission: "bound",
             score: null,
