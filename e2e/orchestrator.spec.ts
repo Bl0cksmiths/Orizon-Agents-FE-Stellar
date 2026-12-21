@@ -174,7 +174,10 @@ test.describe("orchestrator — why this agent", () => {
       step(page, 0)
         .getByRole("row", { name: /seo\.brief/ })
         .getByRole("cell"),
-    ).toHaveText([/^69\s*estimate$/, "—", "—", "≤7%", "0"]);
+    ).toHaveText(["69", "—", "—", "≤7%", "0"]);
+    await expect(step(page, 0).getByRole("rowheader")).toContainText(
+      "platform agent · scored on an estimate",
+    );
 
     await disclosure(page, 2).click();
     await expect(
@@ -194,6 +197,17 @@ test.describe("orchestrator — why this agent", () => {
       await decompose(page);
       for (const n of [0, 1, 2]) await disclosure(page, n).click();
       await expect(step(page, 1).getByRole("table")).toBeVisible();
+      // Each shortlist fits its own region, never scrolled sideways at
+      // these widths, so no column sits under the clip.
+      const regions = page.getByRole("region", { name: /^Shortlist for step/ });
+      await expect(regions).toHaveCount(mockPlan.steps.length);
+      for (const region of await regions.all()) {
+        const { scroll, client } = await region.evaluate((el) => ({
+          scroll: el.scrollWidth,
+          client: el.clientWidth,
+        }));
+        expect(scroll).toBeLessThanOrEqual(client);
+      }
       const card = page.locator("div.glow-card").filter({
         has: page.getByRole("heading", { name: /execution plan/i }),
       });
