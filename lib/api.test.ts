@@ -38,6 +38,7 @@ import {
   execute,
   getAgentBinding,
   getAgentBindingOrNull,
+  getAgentSelection,
   getArtifact,
   getFlow,
   getNetworkOverview,
@@ -2641,5 +2642,58 @@ describe("bindErrorCode", () => {
       null,
     );
     expect(bindErrorCode(undefined)).toBeNull();
+  });
+});
+
+describe("getAgentSelection", () => {
+  const summary = {
+    agent_id: "team/agent one",
+    window_days: 30,
+    shortlisted: 3,
+    chosen: 1,
+    not_chosen: 2,
+    excluded: 4,
+    not_chosen_reasons: { outscored: 2 },
+    exclusion_reasons: { not_shortlisted: 4 },
+  };
+
+  it("reads the summary, with the agent id encoded into the path", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, summary));
+
+    await expect(getAgentSelection("team/agent one")).resolves.toEqual(summary);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/agents/team%2Fagent%20one/selection",
+      expect.objectContaining({ cache: "no-store" }),
+    );
+  });
+
+  // A backend predating the route, or one that does not list the agent:
+  // either way there is no history to show, and that is not a failure.
+  it("resolves null on a 404", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(404, { detail: "Not Found" }));
+
+    await expect(getAgentSelection("weather_bot")).resolves.toBeNull();
+  });
+
+  it("does not swallow an outage", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(503, {
+        error: { code: "store_unavailable", message: "selection record" },
+      }),
+    );
+
+    await expect(getAgentSelection("weather_bot")).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+
+  it("rejects a malformed summary", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, { ...summary, chosen: "1" }),
+    );
+
+    await expect(getAgentSelection("weather_bot")).rejects.toThrow(
+      "malformed response from /agents/{id}/selection",
+    );
   });
 });
