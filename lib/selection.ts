@@ -342,10 +342,10 @@ export type ReasonCount = {
 /** A reason-count map off the wire, most common first; zero and malformed
  *  entries dropped. */
 export function reasonCounts(
-  counts: Readonly<Record<string, number>> | undefined,
+  counts: Readonly<Record<string, number>> | null | undefined,
   detailOf: (code: string) => string | null,
 ): ReasonCount[] {
-  if (counts === undefined) return [];
+  if (counts === null || counts === undefined) return [];
   return Object.entries(counts)
     .filter(([, n]) => count(n) !== null && n > 0)
     .map(([code, n]) => ({ code, detail: detailOf(code), count: n }))
