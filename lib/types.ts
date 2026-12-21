@@ -295,7 +295,7 @@ export type ExclusionReason =
    *  a verdict about the agent. */
   | "simulated_worker"
   /** An operator's own agent, left out while plans use only the platform's
-   *  built-in agents (`PLANNER_ROUTE_EXTERNAL`). Routing policy too. */
+   *  built-in agents (`ROUTING_MODE=off`). Routing policy too. */
   | "external_not_routed"
   /** A vision step the planner proposed for a request with no image to
    *  read, dropped before the buyer authorized its price. */
