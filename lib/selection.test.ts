@@ -193,6 +193,7 @@ describe("readStepSelection — a row's figures", () => {
       name: "copywrite.v3",
       runBy: "platform",
       score: "72",
+      scoreNote: null,
       delivered: "95%",
       p90: "3.1s",
       disputes: "≤5%",
@@ -231,17 +232,20 @@ describe("readStepSelection — a row's figures", () => {
 
   it("notes a score whose quality term was not a fresh reading", () => {
     const m = candidate().metrics;
-    expect(row({ metrics: { ...m, verdict: "cached" } })?.score).toBe(
-      "72 · last known",
-    );
-    expect(row({ metrics: { ...m, verdict: "prior" } })?.score).toBe(
-      "72 · estimate",
-    );
-    expect(row({ metrics: { ...m, verdict: "stale" } })?.score).toBe("72");
+    const scored = (verdict: string) => {
+      const r = row({ metrics: { ...m, verdict } });
+      return [r?.score, r?.scoreNote];
+    };
+    expect(scored("cached")).toEqual(["72", "last known"]);
+    expect(scored("prior")).toEqual(["72", "estimate"]);
+    expect(scored("stale")).toEqual(["72", null]);
     // An inherited property is not a note.
-    expect(row({ metrics: { ...m, verdict: "constructor" } })?.score).toBe(
-      "72",
-    );
+    expect(scored("constructor")).toEqual(["72", null]);
+  });
+
+  it("notes nothing beside new", () => {
+    const m = { ...candidate().metrics, verdict: "prior" };
+    expect(row({ score: null, metrics: m })?.scoreNote).toBeNull();
   });
 
   it("rounds the dispute bound up, so it stays a bound", () => {
