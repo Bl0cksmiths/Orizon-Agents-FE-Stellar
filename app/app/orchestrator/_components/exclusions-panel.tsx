@@ -447,6 +447,7 @@ type NoticeTally = {
   other: number;
   unbound: number;
   unreachable: number;
+  notAdmitted: number;
   external: number;
   /** An external notice names no agent, so there is no count to print. */
   externalUncounted: boolean;
@@ -475,6 +476,7 @@ function breakdownText(t: NoticeTally): string {
     ...(t.unreachable > 0
       ? [`${t.unreachable} with an unreachable endpoint`]
       : []),
+    ...(t.notAdmitted > 0 ? [`${t.notAdmitted} not admitted yet`] : []),
     ...(t.external > 0 ? [externalText(t)] : []),
     ...(t.simulated > 0 ? [`${t.simulated} not live yet`] : []),
     ...(t.noInput > 0 ? [`${t.noInput} without input`] : []),
@@ -505,6 +507,8 @@ export function ExclusionsPanel({
   const changes = notices.filter(isFloorAction);
   const unbound = notices.filter(isUnbound).length;
   const unreachable = notices.filter(isUnreachable).length;
+  // And agents admission has not let through: never candidates at all.
+  const notAdmitted = notices.filter(isNotAdmitted).length;
   const externalNotices = notices.filter(isExternalNotRouted);
   const external = externalNotices.length;
   const externalUncounted = externalNotices.some(namesNoAgent);
@@ -522,6 +526,7 @@ export function ExclusionsPanel({
     other,
     unbound,
     unreachable,
+    notAdmitted,
     external,
     externalUncounted,
     simulated,
@@ -563,7 +568,7 @@ export function ExclusionsPanel({
         {changes.length > 0 && (
           <p className="text-sm leading-relaxed text-muted">
             The reputation floor acted on{" "}
-            {unbound + unreachable + shaped > 0 ? "some of " : ""}
+            {unbound + unreachable + notAdmitted + shaped > 0 ? "some of " : ""}
             these agents while this plan was built. It decides who is eligible
             to be picked, before any step is dispatched, by comparing a
             statistical lower bound on each agent&apos;s reputation against the
@@ -588,6 +593,15 @@ export function ExclusionsPanel({
             have an endpoint bound, but it failed its latest health check, so
             they were left out of this plan rather than sent paid work they
             could not answer. The floor did not judge them either way.
+          </p>
+        )}
+        {notAdmitted > 0 && (
+          <p className="text-sm leading-relaxed text-muted">
+            {changes.length + unbound + unreachable > 0
+              ? "Those marked “not admitted”"
+              : "These agents"}{" "}
+            have not passed admission yet, so they were not offered to the
+            planner. The floor did not judge them either way.
           </p>
         )}
         {hidden > 0 && (
