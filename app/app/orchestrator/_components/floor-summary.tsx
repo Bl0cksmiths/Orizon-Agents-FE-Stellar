@@ -54,6 +54,7 @@ import {
   isFloorAction,
   isUnbound,
   isUnreachable,
+  isNotAdmitted,
   isExternalNotRouted,
   isMissingInput,
   isProviderUnavailable,
@@ -133,6 +134,11 @@ export function FloorSummary({
   // reputation verdict, and not the floor acting.
   const unreachable = new Set(
     notices.filter(isUnreachable).map((n) => n.agent_id),
+  ).size;
+  // And apart again: operator agents admission has not let through yet, so
+  // they were never offered to the planner. Not the floor acting either.
+  const notAdmitted = new Set(
+    notices.filter(isNotAdmitted).map((n) => n.agent_id),
   ).size;
   // Left out by routing policy: operator agents while plans are in-platform
   // only, and built-in agents whose workers would only simulate. Neither is
@@ -254,6 +260,12 @@ export function FloorSummary({
           " · 1 agent whose endpoint failed its latest health check was left out",
           (n) =>
             ` · ${n} agents whose endpoints failed their latest health check were left out`,
+        )}
+        {countClause(
+          notAdmitted,
+          " · 1 operator agent that has not passed admission yet was left out",
+          (n) =>
+            ` · ${n} operator agents that have not passed admission yet were left out`,
         )}
         {external > 0 &&
           (externalUncounted
