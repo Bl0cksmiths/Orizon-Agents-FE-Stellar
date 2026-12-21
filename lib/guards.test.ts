@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   droppedCount,
   isAgentBinding,
+  isAgentSelectionSummary,
   isAgentIdAvailability,
   isArtifactResponse,
   isAuthorizeBuild,
@@ -44,6 +45,7 @@ import {
   isReputationSource,
 } from "./types";
 
+import { readStepSelection } from "./selection";
 import { taskSpent } from "./trace-amounts";
 
 describe("screenAgentList", () => {
@@ -1988,5 +1990,103 @@ describe("taskSpent", () => {
     expect(taskSpent({ spent: 0.054, spent_stroops: 540_001 })).toBe(540_001n);
     expect(taskSpent({ spent: 0.054 })).toBe(540_000n);
     expect(taskSpent({ spent: 0.054, spent_stroops: null })).toBe(540_000n);
+  });
+});
+
+describe("screenDecomposeResponse — a step's selection record", () => {
+  const step = {
+    agent_id: "agt_01h8",
+    rationale: "writes the copy",
+    price_stroops: 1_000_000,
+    est_eta_seconds: 3,
+  };
+  const plan = (extra: Record<string, unknown>) => ({
+    plan_id: "pln_1a2b3c4d",
+    intent: "launch copy",
+    steps: [{ ...step, ...extra }],
+    total_usdc: 0.1,
+    total_eta: 3,
+  });
+
+  // The whole point of leaving `selection` out of the step guard: one bad
+  // record must never cost the buyer a plan they can pay for.
+  it("keeps a plan whose step carries a malformed selection", () => {
+    for (const selection of [
+      "chosen",
+      42,
+      [],
+      { role: "copy", reason: "r", path: "planner", candidates: "all" },
+      { role: "copy", reason: "r", path: "planner", candidates: [{}] },
+    ]) {
+      const screened = screenDecomposeResponse(plan({ selection }));
+      expect(screened, JSON.stringify(selection)).not.toBeNull();
+      expect(readStepSelection(screened?.steps[0].selection)).toBeNull();
+    }
+  });
+
+  it("keeps a plan from a backend predating roles and selections", () => {
+    const screened = screenDecomposeResponse(plan({}));
+    expect(screened?.steps[0].selection).toBeUndefined();
+    expect(screened?.steps[0].role).toBeUndefined();
+  });
+
+  it("hands a well-formed selection through for the card to read", () => {
+    const selection = {
+      role: "copy",
+      reason: "strongest delivery record",
+      path: "planner",
+      candidates: [{ agent_id: "agt_01h8", eligible: true, chosen: true }],
+    };
+    const screened = screenDecomposeResponse(plan({ role: "copy", selection }));
+    expect(readStepSelection(screened?.steps[0].selection)?.rows).toHaveLength(
+      1,
+    );
+  });
+});
+
+describe("isAgentSelectionSummary", () => {
+  const summary = {
+    agent_id: "weather_bot",
+    window_days: 30,
+    shortlisted: 5,
+    chosen: 2,
+    not_chosen: 3,
+    excluded: 4,
+    not_chosen_reasons: { outscored: 2, fit: 1 },
+    exclusion_reasons: { not_shortlisted: 3, canary_cap: 1 },
+  };
+
+  it("accepts the summary, and one without either reason map", () => {
+    expect(isAgentSelectionSummary(summary)).toBe(true);
+    const { not_chosen_reasons: _n, exclusion_reasons: _e, ...bare } = summary;
+    expect(isAgentSelectionSummary(bare)).toBe(true);
+  });
+
+  // A reason this build has no wording for is still a count to show.
+  it("accepts reason codes it does not know", () => {
+    expect(
+      isAgentSelectionSummary({
+        ...summary,
+        exclusion_reasons: { solar_flare: 1 },
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["no agent id", { agent_id: undefined }],
+    ["a string count", { chosen: "2" }],
+    ["a negative count", { excluded: -1 }],
+    ["a fractional count", { not_chosen: 1.5 }],
+    ["no window", { window_days: undefined }],
+    ["a reason map that is a list", { exclusion_reasons: [1, 2] }],
+    ["a reason count that is a string", { not_chosen_reasons: { fit: "1" } }],
+  ])("rejects %s", (_name, over) => {
+    expect(isAgentSelectionSummary({ ...summary, ...over })).toBe(false);
+  });
+
+  it("rejects what is not a summary at all", () => {
+    expect(isAgentSelectionSummary(null)).toBe(false);
+    expect(isAgentSelectionSummary("<html>")).toBe(false);
+    expect(isAgentSelectionSummary([summary])).toBe(false);
   });
 });
