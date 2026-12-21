@@ -25,6 +25,13 @@ export const isUnbound = (n: PlanFloorNotice): boolean =>
 export const isUnreachable = (n: PlanFloorNotice): boolean =>
   n.reason_code === "unreachable_endpoint";
 
+/** A bound operator agent left out because admission has not let it through
+ *  yet (its state is neither canary nor admitted). Like an unbound one it
+ *  arrives as `kind: "excluded"` with a null bound, and the floor never
+ *  judged it: it was not offered to the planner at all. */
+export const isNotAdmitted = (n: PlanFloorNotice): boolean =>
+  n.reason_code === "not_admitted";
+
 /** An operator's own agent, left out while plans use only the platform's
  *  built-in agents. Its reputation and endpoint were never the question. */
 export const isExternalNotRouted = (n: PlanFloorNotice): boolean =>
@@ -67,18 +74,19 @@ export const namesNoAgent = (n: PlanFloorNotice): boolean =>
 
 /**
  * Whether a notice records the floor acting on an agent: every notice except
- * an unbound or unreachable one. The ONE definition both the floor summary and the exclusions
+ * an unbound, unreachable or not-admitted one. The ONE definition both the floor summary and the exclusions
  * panel count with — they used to keep one each, and on a `reason_code` this
  * build did not know the summary said "the floor acted on no agents" directly
  * above a panel saying "1 change". An open set, deliberately: a reason code
  * the backend adds is still the floor acting, and a notice with no code comes
  * from a backend that only ever reported floor actions. Only
- * `unbound_endpoint` and `unreachable_endpoint` are known NOT to be one: an
- * unbound agent was never a candidate for the floor to decide about, and an
- * unreachable one was left out on its endpoint's health, not its standing.
+ * `unbound_endpoint`, `unreachable_endpoint` and `not_admitted` are known
+ * NOT to be one: an unbound or not-admitted agent was never a candidate for
+ * the floor to decide about, and an unreachable one was left out on its
+ * endpoint's health, not its standing.
  */
 export const isFloorAction = (n: PlanFloorNotice): boolean =>
-  !isUnbound(n) && !isUnreachable(n) && !isPlanShaping(n);
+  !isUnbound(n) && !isUnreachable(n) && !isNotAdmitted(n) && !isPlanShaping(n);
 
 /**
  * An agent held off because it was rated since its last reputation read and
