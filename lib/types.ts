@@ -308,7 +308,12 @@ export type ExclusionReason =
   /** A bound operator agent whose admission state is neither canary nor
    *  admitted, left out while routing follows admission (`ROUTING_MODE`).
    *  Not a reputation verdict: its `lower_bound_bps` is null on purpose. */
-  | "not_admitted";
+  | "not_admitted"
+  /** An operator's agent held out because its reputation read failed: the
+   *  selection score does not route an outside agent on the prior, only on
+   *  a recent reading that clears the floor. Its `lower_bound_bps` is null:
+   *  the only numbers on hand were the prior's, and they decided nothing. */
+  | "reputation_unavailable";
 
 /** One reputation-floor action taken while building the plan
  * (`PlanFloorNotice` in the backend's app/schemas.py). `replacement_*` are
