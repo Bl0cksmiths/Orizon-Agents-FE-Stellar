@@ -236,8 +236,11 @@ describe("readStepSelection — a row's figures", () => {
       const r = row({ metrics: { ...m, verdict } });
       return [r?.score, r?.scoreNote];
     };
-    expect(scored("cached")).toEqual(["72", "last known"]);
-    expect(scored("prior")).toEqual(["72", "estimate"]);
+    expect(scored("cached")).toEqual([
+      "72",
+      "scored on its last known reading",
+    ]);
+    expect(scored("prior")).toEqual(["72", "scored on an estimate"]);
     expect(scored("stale")).toEqual(["72", null]);
     // An inherited property is not a note.
     expect(scored("constructor")).toEqual(["72", null]);
