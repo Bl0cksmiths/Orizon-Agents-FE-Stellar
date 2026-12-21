@@ -29,8 +29,9 @@ import {
 import type { PlanStep } from "@/lib/types";
 import { focusRing } from "@/lib/ui";
 
-const cell = "whitespace-nowrap py-1 pr-3 text-right align-top";
-const head = "py-1 pr-3 text-right align-bottom font-normal";
+// Tighter on a phone, where six columns have to share about 300px.
+const cell = "whitespace-nowrap py-1 pr-2 text-right align-top sm:pr-3";
+const head = "py-1 pr-2 text-right align-bottom font-normal sm:pr-3";
 
 function CandidateRow({ row }: Readonly<{ row: SelectionRow }>) {
   return (
@@ -42,7 +43,7 @@ function CandidateRow({ row }: Readonly<{ row: SelectionRow }>) {
           one unbroken token of up to 100 characters. */}
       <th
         scope="row"
-        className="py-1 pr-3 text-left align-top font-normal [overflow-wrap:anywhere]"
+        className="py-1 pr-2 text-left align-top font-normal [overflow-wrap:anywhere] sm:pr-3"
       >
         {row.chosen && (
           <span aria-hidden="true" className="text-cyan">
@@ -140,7 +141,7 @@ export function WhyThisAgent({
             tabIndex={0}
             className={`overflow-x-auto ${focusRing}`}
           >
-            <table className="w-full font-mono text-[11px]">
+            <table className="w-full font-mono text-[10px] sm:text-[11px]">
               <caption className="sr-only">
                 Agents shortlisted for the {role} role, with their measured
                 record
