@@ -577,7 +577,7 @@ export function ExclusionsPanel({
         )}
         {unbound > 0 && (
           <p className="text-sm leading-relaxed text-muted">
-            {changes.length + unreachable > 0
+            {changes.length + unreachable + notAdmitted > 0
               ? "Those marked “no endpoint”"
               : "These agents"}{" "}
             were never candidates: they are registered on-chain but have no
@@ -587,7 +587,7 @@ export function ExclusionsPanel({
         )}
         {unreachable > 0 && (
           <p className="text-sm leading-relaxed text-muted">
-            {changes.length + unbound > 0
+            {changes.length + unbound + notAdmitted > 0
               ? "Those marked “unreachable”"
               : "These agents"}{" "}
             have an endpoint bound, but it failed its latest health check, so
