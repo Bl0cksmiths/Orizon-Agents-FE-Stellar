@@ -57,7 +57,14 @@ function CandidateRow({ row }: Readonly<{ row: SelectionRow }>) {
           </span>
         )}
       </th>
-      <td className={cell}>{row.score}</td>
+      <td className={cell}>
+        {row.score}
+        {/* Under the number, not beside it: the column stays narrow enough
+            for a phone. */}
+        {row.scoreNote !== null && (
+          <span className="block text-[10px] text-muted">{row.scoreNote}</span>
+        )}
+      </td>
       <td className={cell}>{row.delivered}</td>
       <td className={cell}>{row.p90}</td>
       <td className={cell}>{row.disputes}</td>
