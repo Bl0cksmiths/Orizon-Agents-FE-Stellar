@@ -32,6 +32,14 @@ export const isUnreachable = (n: PlanFloorNotice): boolean =>
 export const isNotAdmitted = (n: PlanFloorNotice): boolean =>
   n.reason_code === "not_admitted";
 
+/** An operator's agent held out because its reputation could not be read:
+ *  selection routes an outside agent only on a recent reading that clears
+ *  the floor, never on the prior. It arrives with a null bound because the
+ *  only numbers on hand were the prior's, which the floor would have passed.
+ *  The floor did not act on it, so it never reads as a floor action. */
+export const isReputationUnavailable = (n: PlanFloorNotice): boolean =>
+  n.reason_code === "reputation_unavailable";
+
 /** An operator's own agent, left out while plans use only the platform's
  *  built-in agents. Its reputation and endpoint were never the question. */
 export const isExternalNotRouted = (n: PlanFloorNotice): boolean =>
@@ -80,13 +88,19 @@ export const namesNoAgent = (n: PlanFloorNotice): boolean =>
  * above a panel saying "1 change". An open set, deliberately: a reason code
  * the backend adds is still the floor acting, and a notice with no code comes
  * from a backend that only ever reported floor actions. Only
- * `unbound_endpoint`, `unreachable_endpoint` and `not_admitted` are known
- * NOT to be one: an unbound or not-admitted agent was never a candidate for
- * the floor to decide about, and an unreachable one was left out on its
- * endpoint's health, not its standing.
+ * `unbound_endpoint`, `unreachable_endpoint`, `not_admitted` and
+ * `reputation_unavailable` are known NOT to be one: an unbound or
+ * not-admitted agent was never a candidate for the floor to decide about, an
+ * unreachable one was left out on its endpoint's health, not its standing,
+ * and one whose reputation could not be read was held out by selection while
+ * the floor, judging the prior, would have passed it.
  */
 export const isFloorAction = (n: PlanFloorNotice): boolean =>
-  !isUnbound(n) && !isUnreachable(n) && !isNotAdmitted(n) && !isPlanShaping(n);
+  !isUnbound(n) &&
+  !isUnreachable(n) &&
+  !isNotAdmitted(n) &&
+  !isReputationUnavailable(n) &&
+  !isPlanShaping(n);
 
 /**
  * An agent held off because it was rated since its last reputation read and
