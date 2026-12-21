@@ -1343,6 +1343,39 @@ export function mockReadiness(
 /** `/api/agents/{id}/readiness`, id captured. */
 export const READINESS_RE = /^\/api\/agents\/([^/]+)\/readiness$/;
 
+/** `/api/agents/{id}/selection`, id captured. */
+const SELECTION_RE = /^\/api\/agents\/([^/]+)\/selection$/;
+
+/**
+ * How the planner treated `mockBindAgentId` over the window, as the operator
+ * route serves it: counts and codes only. One code is one this build has no
+ * wording for, so the panel's neutral row is on screen in every spec.
+ */
+export const mockAgentSelection = {
+  agent_id: mockBindAgentId,
+  window_days: 30,
+  shortlisted: 5,
+  chosen: 2,
+  not_chosen: 3,
+  excluded: 4,
+  not_chosen_reasons: { outscored: 2, fit: 1 },
+  exclusion_reasons: { not_shortlisted: 2, canary_cap: 1, solar_flare: 1 },
+} satisfies import("../lib/types").AgentSelectionSummary;
+
+/** Any other agent: considered by no plan in the window. */
+export const emptyAgentSelection = (
+  agentId: string,
+): import("../lib/types").AgentSelectionSummary => ({
+  agent_id: agentId,
+  window_days: 30,
+  shortlisted: 0,
+  chosen: 0,
+  not_chosen: 0,
+  excluded: 0,
+  not_chosen_reasons: {},
+  exclusion_reasons: {},
+});
+
 export type MockApiOptions = {
   /**
    * What `POST /api/orchestrator/decompose` answers with. Defaults to
@@ -1521,6 +1554,16 @@ function readByIdRoute(
   const readinessFor = READINESS_RE.exec(pathname);
   if (readinessFor) {
     return json(route, mockReadiness(decodeURIComponent(readinessFor[1])));
+  }
+  const selectionFor = SELECTION_RE.exec(pathname);
+  if (selectionFor) {
+    const agentId = decodeURIComponent(selectionFor[1]);
+    return json(
+      route,
+      agentId === mockBindAgentId
+        ? mockAgentSelection
+        : emptyAgentSelection(agentId),
+    );
   }
   return undefined;
 }
