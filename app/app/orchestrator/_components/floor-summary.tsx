@@ -55,6 +55,7 @@ import {
   isUnbound,
   isUnreachable,
   isNotAdmitted,
+  isReputationUnavailable,
   isExternalNotRouted,
   isMissingInput,
   isProviderUnavailable,
@@ -139,6 +140,11 @@ export function FloorSummary({
   // they were never offered to the planner. Not the floor acting either.
   const notAdmitted = new Set(
     notices.filter(isNotAdmitted).map((n) => n.agent_id),
+  ).size;
+  // And operator agents held out because their reputation could not be read:
+  // selection would not route them on an estimate. Not the floor acting.
+  const reputationUnread = new Set(
+    notices.filter(isReputationUnavailable).map((n) => n.agent_id),
   ).size;
   // Left out by routing policy: operator agents while plans are in-platform
   // only, and built-in agents whose workers would only simulate. Neither is
@@ -266,6 +272,12 @@ export function FloorSummary({
           " · 1 operator agent that has not passed admission yet was left out",
           (n) =>
             ` · ${n} operator agents that have not passed admission yet were left out`,
+        )}
+        {countClause(
+          reputationUnread,
+          " · 1 operator agent was held out because its reputation could not be read",
+          (n) =>
+            ` · ${n} operator agents were held out because their reputation could not be read`,
         )}
         {external > 0 &&
           (externalUncounted
