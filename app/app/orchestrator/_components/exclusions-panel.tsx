@@ -49,6 +49,7 @@ import {
   isFloorAction,
   isUnbound,
   isUnreachable,
+  isNotAdmitted,
   isExternalNotRouted,
   isMissingInput,
   isPlanShaping,
@@ -139,6 +140,14 @@ const UNREACHABLE_MARK = {
   tone: "muted",
   glyph: "⊘",
   label: "unreachable",
+} as const;
+
+/** An operator agent admission has not let through yet. Muted like the
+ *  unbound mark: it was never a candidate, so nothing was judged. */
+const NOT_ADMITTED_MARK = {
+  tone: "muted",
+  glyph: "◔",
+  label: "not admitted",
 } as const;
 
 /** What a notice of a kind this build does not know wears. Muted, like the
@@ -275,6 +284,7 @@ function markOf(notice: PlanFloorNotice): {
   if (notice.reason_code === "no_step_input") return NO_INPUT_MARK;
   if (isProviderUnavailable(notice)) return PROVIDER_MARK;
   if (isUnreachable(notice)) return UNREACHABLE_MARK;
+  if (isNotAdmitted(notice)) return NOT_ADMITTED_MARK;
   const kind = knownKind(notice);
   if (kind === null) return unknownMark(notice.kind);
   return {
