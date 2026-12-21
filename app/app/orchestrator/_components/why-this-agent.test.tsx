@@ -202,6 +202,20 @@ describe("WhyThisAgent — the shortlist table", () => {
     ]);
   });
 
+  it("notes under the score when it rests on an estimate", () => {
+    const metrics = { ...candidate().metrics, verdict: "prior" };
+    render(
+      <WhyThisAgent
+        step={step({ candidates: [candidate({ metrics, chosen: true })] })}
+        index={0}
+      />,
+    );
+    open();
+    const score = screen.getAllByRole("cell")[0];
+    expect(score.textContent).toBe("72estimate");
+    expect(score.querySelector("span.block")?.textContent).toBe("estimate");
+  });
+
   it("lets a long unbroken name wrap rather than widen the card", () => {
     const long = "x".repeat(100);
     render(
