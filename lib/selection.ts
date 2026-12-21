@@ -184,9 +184,11 @@ export type SelectionRow = {
   name: string;
   /** Who runs it, or null when the record does not say. */
   runBy: "platform" | "operator" | null;
-  /** The score shown: "new", or the composite out of 100 with a note when
-   *  its quality term was not a fresh reading. */
+  /** The score shown: "new", or the composite out of 100. */
   score: string;
+  /** Beside a number whose quality term was not a fresh reading: "last
+   *  known" or "estimate". Null otherwise, and always beside "new". */
+  scoreNote: string | null;
   delivered: string;
   p90: string;
   disputes: string;
@@ -233,18 +235,24 @@ const text = (v: unknown): string | null =>
 const percent = (bps: number): string => `${Math.round(bps / 100)}%`;
 
 /** The score cell: "new" for an agent without a usable score or with too
- *  little work behind it, otherwise the composite out of 100. */
-function scoreText(c: Record<string, unknown>, m: Record<string, unknown>) {
+ *  little work behind it, otherwise the composite out of 100 and, when its
+ *  quality term was not a fresh reading, a note saying what it was. */
+function scoreOf(
+  c: Record<string, unknown>,
+  m: Record<string, unknown>,
+): Pick<SelectionRow, "score" | "scoreNote"> {
   const score = finite(c.score);
   const counted = (count(m.delivered) ?? 0) + (count(m.counted_failures) ?? 0);
   const fresh =
     c.exploration === true ||
     (c.admission === "canary" && counted < NEW_AGENT_DISPATCHES);
-  if (score === null || fresh) return "new";
+  if (score === null || fresh) return { score: "new", scoreNote: null };
   const verdict = text(m.verdict);
-  const note = verdict === null ? undefined : own(VERDICT_NOTE, verdict);
-  const shown = String(Math.round(score / 100));
-  return note === undefined ? shown : `${shown} · ${note}`;
+  return {
+    score: String(Math.round(score / 100)),
+    scoreNote:
+      (verdict === null ? undefined : own(VERDICT_NOTE, verdict)) ?? null,
+  };
 }
 
 function runBy(c: Record<string, unknown>): SelectionRow["runBy"] {
@@ -264,7 +272,7 @@ function toRow(c: Record<string, unknown>, agentId: string): SelectionRow {
     agentId,
     name: text(c.agent_name) ?? agentId,
     runBy: runBy(c),
-    score: scoreText(c, m),
+    ...scoreOf(c, m),
     delivered: delivered === null ? "—" : percent(delivered),
     p90: p90 === null ? "—" : `${(p90 / 1000).toFixed(1)}s`,
     // An upper bound, so it is rounded up: rounding down would print a bound
