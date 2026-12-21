@@ -1,6 +1,7 @@
 import {
   isAgentBinding,
   isAgentSettlement,
+  isAgentSelectionSummary,
   isAgentIdAvailability,
   isArtifactResponse,
   isAuthorizeBuild,
@@ -37,6 +38,7 @@ import type {
   Agent,
   AgentBinding,
   AgentIdAvailability,
+  AgentSelectionSummary,
   AgentSettlement,
   ArtifactResponse,
   AuthorizeBuild,
@@ -776,6 +778,30 @@ export const getSettlement = (agentId: string, signal?: AbortSignal) =>
     undefined,
     { signal },
   );
+
+/**
+ * How the planner treated one agent over the backend's window: counts and
+ * exclusion codes only (`GET /api/agents/{id}/selection`).
+ *
+ * Null on a 404. A backend predating the route answers that way, and so does
+ * one that does not list the agent; either way there is no history to show,
+ * and the operator panel says so rather than raising an error over a
+ * dashboard that is otherwise working. Any other failure still rejects.
+ */
+export function getAgentSelection(
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<AgentSelectionSummary | null> {
+  return get<AgentSelectionSummary>(
+    `/agents/${encodeURIComponent(agentId)}/selection`,
+    ensure("/agents/{id}/selection", isAgentSelectionSummary),
+    undefined,
+    { signal },
+  ).catch((err: unknown) => {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  });
+}
 
 export const submitSigned = (signedXdr: string) =>
   post<SubmitResult, { signed_xdr: string }>(

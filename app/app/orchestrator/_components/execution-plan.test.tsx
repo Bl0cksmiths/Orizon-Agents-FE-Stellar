@@ -1909,3 +1909,56 @@ describe("ExecutionPlan · characterization of the pay panel's notices", () => {
     );
   });
 });
+
+describe("ExecutionPlan · why each agent was chosen", () => {
+  const selection = (reason: string) =>
+    ({
+      role: "build_react",
+      reason,
+      path: "planner",
+      candidates: [
+        {
+          agent_id: "code.next",
+          agent_name: "code.next",
+          score: 6583,
+          eligible: true,
+          exclusion: null,
+          shortlisted: true,
+          chosen: true,
+          executor: "built_in",
+        },
+      ],
+    }) as PlanStep["selection"];
+
+  // An older backend sends no record, and the card stays as it was.
+  it("offers no disclosure on a plan without selection records", () => {
+    render(<ExecutionPlan plan={plan()} />);
+    expect(
+      screen.queryByRole("button", { name: /why this agent/i }),
+    ).toBeNull();
+  });
+
+  it("offers one per step, inside that step, naming it", () => {
+    render(
+      <ExecutionPlan
+        plan={plan({
+          steps: [
+            step({ selection: selection("builds the interface") }),
+            step({ agent_id: "code.critic", agent_name: "code.critic" }),
+            step({ selection: selection("wires the state") }),
+          ],
+        })}
+      />,
+    );
+    const buttons = screen.getAllByRole("button", { name: /why this agent/i });
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "▸ Why this agent for step 1",
+      "▸ Why this agent for step 3",
+    ]);
+    const rows = screen.getAllByRole("listitem");
+    expect(rows[0].contains(buttons[0])).toBe(true);
+    expect(rows[2].contains(buttons[1])).toBe(true);
+    fireEvent.click(buttons[1]);
+    expect(rows[2].textContent).toContain("“wires the state”");
+  });
+});

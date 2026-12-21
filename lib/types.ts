@@ -143,6 +143,121 @@ export type PlanStep = {
    *  planner states them. Null for a step that builds on nothing; absent
    *  from backends predating it. Read through `planInputs`. */
   inputs_from?: number[] | null;
+  /** The role this step fills (`roles.py`'s vocabulary, such as `copy` or
+   *  `build_web`). Null only on a plan stored before roles existed; absent
+   *  from backends predating it. The card names the role from `selection`,
+   *  which is where the record that chose the agent keeps it. */
+  role?: string | null;
+  /** Who was considered for this step, their numbers, who was chosen and
+   *  why. NOT checked by the plan guard, so that one malformed record can
+   *  never reject a plan the buyer can pay for: read it only through
+   *  `readStepSelection` (lib/selection.ts), which sanitises it and returns
+   *  null for anything it cannot trust. Absent from backends predating it. */
+  selection?: StepSelection | null;
+};
+
+/**
+ * The measured record behind one candidate's score (`Metrics` in the
+ * backend's app/services/selection.py): the raw counts over its 30-day
+ * window, then each score term in bps. Every field is optional on the wire
+ * and read through `readStepSelection`.
+ */
+export type SelectionMetrics = {
+  dispatches?: number;
+  delivered?: number;
+  counted_failures?: number;
+  /** Delivered over counted dispatches, in bps; null with none counted. */
+  delivered_bps?: number | null;
+  p90_ms?: number | null;
+  upheld_disputes?: number;
+  settled_jobs?: number;
+  /** Integer stroops as a decimal string: it can pass 2^53. */
+  settled_stroops?: string;
+  /** The upper bound on the dispute rate the score used, in bps. */
+  dispute_ub_bps?: number;
+  quality_lb_bps?: number | null;
+  reliability_lb_bps?: number;
+  speed_bps?: number;
+  value_bps?: number;
+  /** Where the quality term came from: `fresh`, `stale`, `cached`, `prior`,
+   *  `superseded` or `unavailable` today, but any string on the wire. */
+  verdict?: string;
+};
+
+/**
+ * One agent considered for a step's role: S2-13's `Candidate.to_record()`
+ * without `owner`, plus what the plan card needs to tell the shortlist from
+ * the rest and the chosen agent from the shortlist.
+ *
+ * `eligible` is NOT "shortlisted": an agent that passed every gate but ranked
+ * past the cut is eligible and carries `exclusion: "not_shortlisted"`. The
+ * card splits on `shortlisted`.
+ */
+export type SelectionCandidate = {
+  agent_id: string;
+  agent_name?: string | null;
+  role?: string;
+  /** `built_in`, an admission state (`canary`, `admitted`, …), `off` or
+   *  `unknown`; any string on the wire. */
+  admission?: string;
+  /** Composite score in bps (0..10_000); null when no quality verdict was
+   *  usable, which the card reads as "new". */
+  score?: number | null;
+  lower_bound?: number | null;
+  metrics?: SelectionMetrics;
+  eligible: boolean;
+  /** Why it is not on the shortlist: one of S2-13's codes today, but any
+   *  string on the wire. Null for a shortlisted agent. */
+  exclusion?: string | null;
+  /** It filled the role's newcomer (exploration) slot. */
+  exploration?: boolean;
+  /** Its place among the role's gate-passing candidates, 1-based. */
+  rank?: number | null;
+  shortlisted?: boolean;
+  chosen?: boolean;
+  /** `built_in` or `external`; any string on the wire. */
+  executor?: string | null;
+};
+
+/** How one plan step's agent was selected (`StepSelection` in the backend's
+ *  app/schemas.py). */
+export type StepSelection = {
+  role: string;
+  /** The planner's own reason, or the fixed sentence of a kit, fallback or
+   *  legacy step. */
+  reason: string;
+  /** `planner`, `kit`, `fallback` or `legacy` today; any string on the wire. */
+  path: string;
+  /** The chosen agent filled the newcomer (exploration) slot. */
+  exploration?: boolean;
+  /** Shortlisted first, then the rest, capped by the backend. */
+  candidates: SelectionCandidate[];
+  /** Agents left off the shortlist beyond the ones listed in `candidates`. */
+  excluded_more?: number;
+};
+
+/**
+ * How the planner treated one agent over a window (`GET
+ * /api/agents/{id}/selection`). Counts and codes only: no reason text and no
+ * plan ids ever reach the operator route.
+ *
+ * Every plan step that considered the agent counts once, in exactly one of
+ * `chosen`, `not_chosen` (shortlisted, another agent picked) or `excluded`
+ * (considered, left off the shortlist), so `shortlisted` is
+ * `chosen + not_chosen`.
+ */
+export type AgentSelectionSummary = {
+  agent_id: string;
+  window_days: number;
+  shortlisted: number;
+  chosen: number;
+  not_chosen: number;
+  excluded: number;
+  /** Why it was shortlisted but not chosen, by code (`outscored`, `fit`,
+   *  `exploration` today; any string on the wire). */
+  not_chosen_reasons?: Record<string, number> | null;
+  /** Why it was left off the shortlist, by S2-13 exclusion code. */
+  exclusion_reasons?: Record<string, number> | null;
 };
 
 /** The notice kinds this build has copy and a mark for. A backend may add
@@ -180,7 +295,7 @@ export type ExclusionReason =
    *  a verdict about the agent. */
   | "simulated_worker"
   /** An operator's own agent, left out while plans use only the platform's
-   *  built-in agents (`PLANNER_ROUTE_EXTERNAL`). Routing policy too. */
+   *  built-in agents (`ROUTING_MODE=off`). Routing policy too. */
   | "external_not_routed"
   /** A vision step the planner proposed for a request with no image to
    *  read, dropped before the buyer authorized its price. */
@@ -189,7 +304,16 @@ export type ExclusionReason =
    *  review with no build, a translation with no target language). */
   | "no_step_input"
   /** An agent whose model provider is down. */
-  | "provider_unavailable";
+  | "provider_unavailable"
+  /** A bound operator agent whose admission state is neither canary nor
+   *  admitted, left out while routing follows admission (`ROUTING_MODE`).
+   *  Not a reputation verdict: its `lower_bound_bps` is null on purpose. */
+  | "not_admitted"
+  /** An operator's agent held out because its reputation read failed: the
+   *  selection score does not route an outside agent on the prior, only on
+   *  a recent reading that clears the floor. Its `lower_bound_bps` is null:
+   *  the only numbers on hand were the prior's, and they decided nothing. */
+  | "reputation_unavailable";
 
 /** One reputation-floor action taken while building the plan
  * (`PlanFloorNotice` in the backend's app/schemas.py). `replacement_*` are

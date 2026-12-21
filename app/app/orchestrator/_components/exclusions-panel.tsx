@@ -49,6 +49,8 @@ import {
   isFloorAction,
   isUnbound,
   isUnreachable,
+  isNotAdmitted,
+  isReputationUnavailable,
   isExternalNotRouted,
   isMissingInput,
   isPlanShaping,
@@ -141,6 +143,22 @@ const UNREACHABLE_MARK = {
   label: "unreachable",
 } as const;
 
+/** An operator agent admission has not let through yet. Muted like the
+ *  unbound mark: it was never a candidate, so nothing was judged. */
+const NOT_ADMITTED_MARK = {
+  tone: "muted",
+  glyph: "◔",
+  label: "not admitted",
+} as const;
+
+/** An agent held out because its reputation could not be read. Muted: it is
+ *  a failed lookup, not the floor's verdict on its numbers. */
+const REPUTATION_UNREAD_MARK = {
+  tone: "muted",
+  glyph: "◌",
+  label: "reputation unread",
+} as const;
+
 /** What a notice of a kind this build does not know wears. Muted, like the
  *  unbound mark, because nothing about it can be claimed beyond what the
  *  backend's own `reason` prose says — no tone that implies a verdict, and no
@@ -208,6 +226,10 @@ const REASON_COPY: Record<ExclusionReason, string> = {
     "Plans currently use only the platform's own agents, so this operator's agent was not considered. That says nothing about its reputation or its endpoint.",
   unreachable_endpoint:
     "Its endpoint is bound but failed its latest health check, so the orchestrator left it out of this plan rather than send it paid work it could not answer. It is offered again once a new check passes, or after a few minutes, when it is checked again.",
+  not_admitted:
+    "It has not passed admission yet: its admission state is neither canary nor admitted, so it is not routable. That is not a verdict on its reputation.",
+  reputation_unavailable:
+    "Its reputation could not be read just now, so it was held out rather than routed on an estimate: an operator's agent is routed only on a recent reading that clears the floor.",
 };
 
 /**
@@ -273,6 +295,8 @@ function markOf(notice: PlanFloorNotice): {
   if (notice.reason_code === "no_step_input") return NO_INPUT_MARK;
   if (isProviderUnavailable(notice)) return PROVIDER_MARK;
   if (isUnreachable(notice)) return UNREACHABLE_MARK;
+  if (isNotAdmitted(notice)) return NOT_ADMITTED_MARK;
+  if (isReputationUnavailable(notice)) return REPUTATION_UNREAD_MARK;
   const kind = knownKind(notice);
   if (kind === null) return unknownMark(notice.kind);
   return {
@@ -310,8 +334,15 @@ function NoticeRow({
   // Left out on its endpoint's health, not its standing: no bound was
   // consulted either, and its null says nothing about its ratings.
   const unreachable = isUnreachable(notice);
-  // Left out by how plans are built: no bound was read, no floor compared.
-  const policy = isPlanShaping(notice);
+  // Left out by how plans are built, because admission has not let the agent
+  // through, or because its reputation could not be read: in each case no
+  // bound decided anything. The last one's null bound is deliberate too — the
+  // only numbers on hand were an estimate's, which the floor would have
+  // passed — so it must never read as "lower bound none on record".
+  const policy =
+    isPlanShaping(notice) ||
+    isNotAdmitted(notice) ||
+    isReputationUnavailable(notice);
   const mark = markOf(notice);
 
   const bound = notice.lower_bound_bps;
@@ -434,6 +465,8 @@ type NoticeTally = {
   other: number;
   unbound: number;
   unreachable: number;
+  notAdmitted: number;
+  reputationUnread: number;
   external: number;
   /** An external notice names no agent, so there is no count to print. */
   externalUncounted: boolean;
@@ -461,6 +494,10 @@ function breakdownText(t: NoticeTally): string {
     ...(t.unbound > 0 ? [`${t.unbound} with no endpoint bound`] : []),
     ...(t.unreachable > 0
       ? [`${t.unreachable} with an unreachable endpoint`]
+      : []),
+    ...(t.notAdmitted > 0 ? [`${t.notAdmitted} not admitted yet`] : []),
+    ...(t.reputationUnread > 0
+      ? [`${t.reputationUnread} with reputation unread`]
       : []),
     ...(t.external > 0 ? [externalText(t)] : []),
     ...(t.simulated > 0 ? [`${t.simulated} not live yet`] : []),
@@ -492,6 +529,10 @@ export function ExclusionsPanel({
   const changes = notices.filter(isFloorAction);
   const unbound = notices.filter(isUnbound).length;
   const unreachable = notices.filter(isUnreachable).length;
+  // And agents admission has not let through: never candidates at all.
+  const notAdmitted = notices.filter(isNotAdmitted).length;
+  // And agents held out because their reputation could not be read.
+  const reputationUnread = notices.filter(isReputationUnavailable).length;
   const externalNotices = notices.filter(isExternalNotRouted);
   const external = externalNotices.length;
   const externalUncounted = externalNotices.some(namesNoAgent);
@@ -509,6 +550,8 @@ export function ExclusionsPanel({
     other,
     unbound,
     unreachable,
+    notAdmitted,
+    reputationUnread,
     external,
     externalUncounted,
     simulated,
@@ -550,7 +593,9 @@ export function ExclusionsPanel({
         {changes.length > 0 && (
           <p className="text-sm leading-relaxed text-muted">
             The reputation floor acted on{" "}
-            {unbound + unreachable + shaped > 0 ? "some of " : ""}
+            {unbound + unreachable + notAdmitted + reputationUnread + shaped > 0
+              ? "some of "
+              : ""}
             these agents while this plan was built. It decides who is eligible
             to be picked, before any step is dispatched, by comparing a
             statistical lower bound on each agent&apos;s reputation against the
@@ -559,7 +604,7 @@ export function ExclusionsPanel({
         )}
         {unbound > 0 && (
           <p className="text-sm leading-relaxed text-muted">
-            {changes.length + unreachable > 0
+            {changes.length + unreachable + notAdmitted + reputationUnread > 0
               ? "Those marked “no endpoint”"
               : "These agents"}{" "}
             were never candidates: they are registered on-chain but have no
@@ -569,12 +614,31 @@ export function ExclusionsPanel({
         )}
         {unreachable > 0 && (
           <p className="text-sm leading-relaxed text-muted">
-            {changes.length + unbound > 0
+            {changes.length + unbound + notAdmitted + reputationUnread > 0
               ? "Those marked “unreachable”"
               : "These agents"}{" "}
             have an endpoint bound, but it failed its latest health check, so
             they were left out of this plan rather than sent paid work they
             could not answer. The floor did not judge them either way.
+          </p>
+        )}
+        {notAdmitted > 0 && (
+          <p className="text-sm leading-relaxed text-muted">
+            {changes.length + unbound + unreachable + reputationUnread > 0
+              ? "Those marked “not admitted”"
+              : "These agents"}{" "}
+            have not passed admission yet, so they were not offered to the
+            planner. The floor did not judge them either way.
+          </p>
+        )}
+        {reputationUnread > 0 && (
+          <p className="text-sm leading-relaxed text-muted">
+            {changes.length + unbound + unreachable + notAdmitted > 0
+              ? "Those marked “reputation unread”"
+              : "These agents"}{" "}
+            could not have their reputation read just now, so they were held out
+            rather than routed on an estimate. They are offered again once a
+            recent reading clears the floor.
           </p>
         )}
         {hidden > 0 && (

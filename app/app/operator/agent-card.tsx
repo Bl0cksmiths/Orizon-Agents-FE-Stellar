@@ -25,6 +25,7 @@ import { OnboardingChecklist } from "./onboarding-checklist";
 import type { BindingState } from "../agents/use-binding-status";
 import type { ReputationRead } from "@/components/agents/reputation-cell";
 import { RoutingStanding } from "./routing-standing";
+import { SelectionPanel } from "./selection-panel";
 import { SettlementPanel } from "./settlement-panel";
 
 const statusTone = {
@@ -130,6 +131,12 @@ export function AgentCard({
           priorBps={priorBps}
           read={reputationRead}
         />
+      </div>
+
+      {/* Between standing and settlement, in the order they happen: an agent
+          has to be routable to be considered, and chosen to be paid. */}
+      <div className="border-t border-border pt-5">
+        <SelectionPanel agentId={agent.id} />
       </div>
 
       {/* Below the routing standing, because settlement is downstream of it:
