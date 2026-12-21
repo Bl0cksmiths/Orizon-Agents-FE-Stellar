@@ -124,6 +124,65 @@ export const mockTasks = [
   },
 ];
 
+/**
+ * One selection candidate, as S2-13's `Candidate.to_record()` spells it
+ * without `owner`, plus the plan card's extras. A shortlisted built-in with a
+ * fresh, healthy record unless the overrides say otherwise; metric overrides
+ * are flat for brevity and land in `metrics`.
+ */
+function mockCandidate(
+  agentId: string,
+  over: {
+    agent_name?: string;
+    executor?: "built_in" | "external";
+    admission?: string;
+    score: number | null;
+    lower_bound: number | null;
+    eligible?: boolean;
+    exclusion?: string;
+    shortlisted?: boolean;
+    chosen?: boolean;
+    verdict?: string;
+    delivered?: number;
+    delivered_bps?: number | null;
+    p90_ms?: number | null;
+    settled_jobs?: number;
+  },
+) {
+  const delivered = over.delivered ?? 40;
+  return {
+    agent_id: agentId,
+    agent_name: over.agent_name ?? agentId,
+    admission: over.admission ?? "built_in",
+    score: over.score,
+    lower_bound: over.lower_bound,
+    metrics: {
+      dispatches: delivered,
+      delivered,
+      counted_failures: 0,
+      delivered_bps:
+        over.delivered_bps === undefined ? 9750 : over.delivered_bps,
+      p90_ms: over.p90_ms === undefined ? 2400 : over.p90_ms,
+      upheld_disputes: 0,
+      settled_jobs: over.settled_jobs ?? 36,
+      settled_stroops: "41760000",
+      dispute_ub_bps: 610,
+      quality_lb_bps: over.lower_bound,
+      reliability_lb_bps: 8900,
+      speed_bps: 7400,
+      value_bps: 9100,
+      verdict: over.verdict ?? "fresh",
+    },
+    eligible: over.eligible ?? true,
+    exclusion: over.exclusion ?? null,
+    exploration: false,
+    rank: null,
+    shortlisted: over.shortlisted ?? true,
+    chosen: over.chosen ?? false,
+    executor: over.executor ?? "built_in",
+  };
+}
+
 export const mockPlan = {
   plan_id: "plan_e2e_1",
   intent: "code a calculator web app",
@@ -143,6 +202,28 @@ export const mockPlan = {
       // floor. A cold-start agent is not a sub-floor agent.
       rep_bps: 7000,
       rep_source: "prior",
+      // The selection record every step carries (S2-24), as S2-13's
+      // `Candidate.to_record()` spells each candidate. This one was the only
+      // agent in its role, scored on the prior, so its score says "estimate".
+      role: "brand_brief",
+      selection: {
+        role: "brand_brief",
+        reason: "outlines the requirements and keywords the build follows",
+        path: "planner",
+        exploration: false,
+        candidates: [
+          mockCandidate("seo.brief", {
+            score: 6900,
+            lower_bound: 5677,
+            verdict: "prior",
+            delivered_bps: null,
+            p90_ms: null,
+            settled_jobs: 0,
+            chosen: true,
+          }),
+        ],
+        excluded_more: 0,
+      },
     },
     {
       agent_id: "design.figma",
@@ -156,6 +237,54 @@ export const mockPlan = {
       // standing that earns a substitution in.
       rep_bps: 7960,
       rep_source: "onchain",
+      // Chosen from a shortlist of two, an operator's canary agent the
+      // other; two more operator agents were considered and left off.
+      role: "design",
+      selection: {
+        role: "design",
+        reason: "strongest delivery record for interface layouts",
+        path: "planner",
+        exploration: false,
+        candidates: [
+          mockCandidate("design.figma", {
+            score: 7960,
+            lower_bound: 7224,
+            chosen: true,
+          }),
+          mockCandidate("weather_bot", {
+            agent_name: "Weather Bot",
+            executor: "external",
+            admission: "canary",
+            score: 7120,
+            lower_bound: 6050,
+            delivered: 5,
+            delivered_bps: 8333,
+            p90_ms: 5200,
+            settled_jobs: 4,
+          }),
+          mockCandidate("rated_down_bot", {
+            agent_name: "Rated Down Bot",
+            executor: "external",
+            admission: "admitted",
+            score: 4610,
+            lower_bound: 4200,
+            eligible: false,
+            exclusion: "below_floor",
+            shortlisted: false,
+          }),
+          mockCandidate("unbound_bot", {
+            agent_name: "Unbound Bot",
+            executor: "external",
+            admission: "bound",
+            score: null,
+            lower_bound: null,
+            eligible: false,
+            exclusion: "not_admitted",
+            shortlisted: false,
+          }),
+        ],
+        excluded_more: 0,
+      },
     },
     {
       agent_id: "code.next",
@@ -171,6 +300,26 @@ export const mockPlan = {
       // of a backstop re-admission rather than a contradiction.
       rep_bps: 5240,
       rep_source: "onchain",
+      // Chosen though it is not on its role's shortlist: the backstop kept
+      // it below the floor, and the record says so rather than hiding it.
+      role: "build_react",
+      selection: {
+        role: "build_react",
+        reason: "the only builder for a React app; kept below the floor",
+        path: "planner",
+        exploration: false,
+        candidates: [
+          mockCandidate("code.next", {
+            score: 5240,
+            lower_bound: 4800,
+            eligible: false,
+            exclusion: "below_floor",
+            shortlisted: false,
+            chosen: true,
+          }),
+        ],
+        excluded_more: 0,
+      },
     },
   ],
   total_usdc: 0.123,
