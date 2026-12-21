@@ -11,14 +11,17 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { WCAG_TAGS, disputeScan } from "./dispute-axe";
 import { entrancesSettled } from "./entrances-settled";
+import { motionSettled } from "./motion-settled";
 import {
   DISPUTE_WINDOW_S,
   mockApi,
   mockArtifact,
   mockArtifactResponse,
+  mockBindAgentId,
   mockDispute,
   mockDisputeApi,
   mockDisputeTaskId,
+  mockPlan,
   mockReceiptDispute,
   mockRejectionReason,
   mockSettlementSteps,
@@ -502,4 +505,59 @@ test.describe("accessibility — every dispute state", () => {
     );
     expect(await disputeScan(page)).toEqual([]);
   });
+});
+
+/**
+ * The selection record (S2-24) in the two places it is read: every step's
+ * "why this agent" disclosure open on the plan card, and an operator's
+ * selection panel with its counts and reason lists. Neither state is reached
+ * by the route sweep above, which visits the console with no plan and the
+ * dashboard with no wallet. Judged by `disputeScan`, since both sit on a
+ * Card whose gradient blinds a bare scan to contrast, at the desktop frame
+ * and a phone.
+ */
+test.describe("accessibility — the selection record", () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`every step's record open on the plan card at ${viewport.width}px: no WCAG A/AA violations`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockApi(page);
+      await page.goto("/app/orchestrator");
+      await page
+        .getByRole("textbox", { name: /intent/i })
+        .fill(mockPlan.intent);
+      await page.getByRole("button", { name: /decompos/i }).click();
+      const toggles = page.getByRole("button", {
+        name: /^.?\s*Why this agent/,
+      });
+      await expect(toggles).toHaveCount(mockPlan.steps.length);
+      for (let i = 0; i < mockPlan.steps.length; i += 1) {
+        await toggles.nth(i).click();
+        await expect(toggles.nth(i)).toHaveAttribute("aria-expanded", "true");
+      }
+      await expect(page.getByRole("table")).toHaveCount(mockPlan.steps.length);
+      await motionSettled(page.locator("main"));
+      expect(await disputeScan(page)).toEqual([]);
+    });
+
+    test(`an operator's selection record at ${viewport.width}px: no WCAG A/AA violations`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockWallet(page);
+      await mockApi(page);
+      await page.goto("/app/operator");
+      await expect(
+        page
+          .getByRole("region", { name: "Selection record" })
+          .filter({ hasText: mockBindAgentId })
+          .getByRole("list", { name: "Why it was left off the shortlist" }),
+      ).toBeVisible();
+      expect(await disputeScan(page)).toEqual([]);
+    });
+  }
 });
