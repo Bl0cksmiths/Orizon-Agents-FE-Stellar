@@ -17,6 +17,7 @@ import { test } from "node:test";
 
 import {
   CHECKOUT_DIR,
+  ROLLOUT_KEYS,
   canonicalNetwork,
   compareEscrowPin,
   compareLiveContracts,
@@ -351,4 +352,115 @@ test("reads the repository's pin, or the file ORIZON_ESCROW_PINS names", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ── escrow v3 rollout ─────────────────────────────────────────
+
+/** The book once both escrow v3 instances and the USDC SAC are recorded. */
+const V3_BOOK = Object.freeze({
+  ...TESTNET_BOOK,
+  payment_escrow_v3_xlm: id("X"),
+  payment_escrow_v3_usdc: id("U"),
+  usdc_sac: id("D"),
+});
+
+/** A live body serving V3_BOOK's ids: v3 under `contracts`, the SAC on top. */
+function liveV3Body() {
+  return liveBody({
+    usdc_sac: id("D"),
+    contracts: {
+      agent_registry: id("R"),
+      payment_escrow: id("E"),
+      payment_escrow_v3_xlm: id("X"),
+      payment_escrow_v3_usdc: id("U"),
+    },
+  });
+}
+
+test("names the contracts the backend reports only once configured", () => {
+  assert.deepEqual(ROLLOUT_KEYS, [
+    "payment_escrow_v3_xlm",
+    "payment_escrow_v3_usdc",
+    "usdc_sac",
+  ]);
+  assert.ok(Object.isFrozen(ROLLOUT_KEYS));
+});
+
+test("rollout key absent from live is pending, not a failure", () => {
+  // Today's backend: no v3 keys in `contracts`, and `usdc_sac: null`.
+  const { rows, problems } = compareLiveContracts(
+    liveBody({ usdc_sac: null }),
+    V3_BOOK,
+  );
+  assert.deepEqual(problems, []);
+  assert.deepEqual(
+    rows.map((row) => [row.name, row.ok, row.pending]),
+    [
+      ["agent_registry", true, false],
+      ["asset_sac", true, false],
+      ["payment_escrow", true, false],
+      ["payment_escrow_v3_usdc", true, true],
+      ["payment_escrow_v3_xlm", true, true],
+      ["usdc_sac", true, true],
+    ],
+  );
+});
+
+test("rollout key present but different fails", () => {
+  const live = liveV3Body();
+  live.contracts.payment_escrow_v3_xlm = id("Y");
+  const { rows, problems } = compareLiveContracts(live, V3_BOOK);
+  assert.deepEqual(problems, [
+    `payment_escrow_v3_xlm: live ${id("Y")} != canonical ${id("X")}`,
+  ]);
+  assert.equal(
+    rows.find((row) => row.name === "payment_escrow_v3_xlm").pending,
+    false,
+  );
+});
+
+test("rollout key present but empty fails", () => {
+  const live = liveV3Body();
+  live.contracts.payment_escrow_v3_usdc = "";
+  const { problems } = compareLiveContracts(live, V3_BOOK);
+  assert.deepEqual(problems, [
+    `payment_escrow_v3_usdc: live (empty) != canonical ${id("U")}`,
+  ]);
+});
+
+test("rollout key present and equal passes", () => {
+  const { rows, problems } = compareLiveContracts(liveV3Body(), V3_BOOK);
+  assert.deepEqual(problems, []);
+  assert.ok(rows.every((row) => row.ok && !row.pending));
+  assert.equal(rows.length, 6);
+});
+
+test("rollout key the book does not record yet still fails when live reports it", () => {
+  // The backend configured before the book was merged: a deployment nobody
+  // recorded, exactly as for any other contract.
+  const { problems } = compareLiveContracts(liveV3Body(), TESTNET_BOOK);
+  assert.deepEqual(problems, [
+    `payment_escrow_v3_usdc: live ${id("U")} != canonical (missing)`,
+    `payment_escrow_v3_xlm: live ${id("X")} != canonical (missing)`,
+    `usdc_sac: live ${id("D")} != canonical (missing)`,
+  ]);
+});
+
+test("non-rollout key absent from live still fails", () => {
+  const { problems } = compareLiveContracts(
+    liveBody({ contracts: { payment_escrow: id("E") } }),
+    V3_BOOK,
+  );
+  assert.deepEqual(problems, [
+    `agent_registry: live (missing) != canonical ${id("R")}`,
+  ]);
+});
+
+test("usdc_sac read from the top level", () => {
+  const live = liveV3Body();
+  live.usdc_sac = id("Q");
+  const { problems } = compareLiveContracts(live, V3_BOOK);
+  assert.deepEqual(problems, [
+    `usdc_sac: live ${id("Q")} != canonical ${id("D")}`,
+  ]);
 });
