@@ -208,6 +208,8 @@ const REASON_COPY: Record<ExclusionReason, string> = {
     "Plans currently use only the platform's own agents, so this operator's agent was not considered. That says nothing about its reputation or its endpoint.",
   unreachable_endpoint:
     "Its endpoint is bound but failed its latest health check, so the orchestrator left it out of this plan rather than send it paid work it could not answer. It is offered again once a new check passes, or after a few minutes, when it is checked again.",
+  not_admitted:
+    "It has not passed admission yet: its admission state is neither canary nor admitted, so it is not routable. That is not a verdict on its reputation.",
 };
 
 /**
