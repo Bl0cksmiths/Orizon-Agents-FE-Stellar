@@ -255,9 +255,9 @@ export type AgentSelectionSummary = {
   excluded: number;
   /** Why it was shortlisted but not chosen, by code (`outscored`, `fit`,
    *  `exploration` today; any string on the wire). */
-  not_chosen_reasons?: Record<string, number>;
+  not_chosen_reasons?: Record<string, number> | null;
   /** Why it was left off the shortlist, by S2-13 exclusion code. */
-  exclusion_reasons?: Record<string, number>;
+  exclusion_reasons?: Record<string, number> | null;
 };
 
 /** The notice kinds this build has copy and a mark for. A backend may add
