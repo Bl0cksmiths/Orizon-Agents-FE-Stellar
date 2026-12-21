@@ -202,7 +202,9 @@ describe("WhyThisAgent — the shortlist table", () => {
     ]);
   });
 
-  it("notes under the score when it rests on an estimate", () => {
+  // Under the name, which wraps, so the score column stays as narrow as its
+  // header on a phone.
+  it("says under the agent's name when its score rests on an estimate", () => {
     const metrics = { ...candidate().metrics, verdict: "prior" };
     render(
       <WhyThisAgent
@@ -211,9 +213,25 @@ describe("WhyThisAgent — the shortlist table", () => {
       />,
     );
     open();
-    const score = screen.getAllByRole("cell")[0];
-    expect(score.textContent).toBe("72estimate");
-    expect(score.querySelector("span.block")?.textContent).toBe("estimate");
+    expect(screen.getAllByRole("cell")[0].textContent).toBe("72");
+    expect(screen.getByRole("rowheader").textContent).toBe(
+      "✓ copywrite.v3 (chosen)platform agent · scored on an estimate",
+    );
+  });
+
+  it("heads its columns in short words", () => {
+    render(<WhyThisAgent step={step({})} index={0} />);
+    open();
+    expect(
+      screen.getAllByRole("columnheader").map((h) => h.textContent),
+    ).toEqual([
+      "Agent",
+      "Score /100",
+      "Delivered",
+      "p90 time",
+      "Disputes",
+      "Jobs",
+    ]);
   });
 
   it("lets a long unbroken name wrap rather than widen the card", () => {
