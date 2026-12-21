@@ -171,10 +171,11 @@ export function notChosenDetail(code: string): string | null {
   return own(NOT_CHOSEN_COPY, code) ?? null;
 }
 
-/** Notes beside a score whose quality term was not a fresh reading. */
+/** What a score rests on when its quality term was not a fresh reading.
+ *  Short words only: the card sets it under the agent's name, which wraps. */
 const VERDICT_NOTE: Readonly<Record<string, string>> = {
-  cached: "last known",
-  prior: "estimate",
+  cached: "scored on its last known reading",
+  prior: "scored on an estimate",
 };
 
 /** One candidate, as the card renders it. */
@@ -186,8 +187,8 @@ export type SelectionRow = {
   runBy: "platform" | "operator" | null;
   /** The score shown: "new", or the composite out of 100. */
   score: string;
-  /** Beside a number whose quality term was not a fresh reading: "last
-   *  known" or "estimate". Null otherwise, and always beside "new". */
+  /** What the number rests on when its quality term was not a fresh
+   *  reading. Null otherwise, and always beside "new". */
   scoreNote: string | null;
   delivered: string;
   p90: string;
