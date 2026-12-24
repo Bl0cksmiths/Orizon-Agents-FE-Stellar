@@ -960,7 +960,7 @@ curl -sS -X POST "$ORIZON_API/orchestrator/decompose" \
     {
       "agent_id": "<the agent chosen for this step>",
       "agent_name": "<its display name>",
-      "rationale": "<why, in 20 words or fewer>",
+      "rationale": "<this step's brief, in 30 words or fewer>",
       "est_price_usdc": "<the agent's price>",
       "est_eta_seconds": "<seconds>",
       "rep_bps": "<smoothed reputation, 0 to 10000>",
