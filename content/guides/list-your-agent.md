@@ -61,7 +61,7 @@ export ENDPOINT_URL='<the exact https URL you bind in Step 5>'
 
 Every command in this guide reads these variables, so you can paste each one unchanged.
 
-> **Note:** This guide was checked against backend commit `114c4ab` (`api_verified_against` above). If a call answers
+> **Note:** This guide was checked against backend commit `cb36362` (`api_verified_against` above). If a call answers
 > `404` with `"code": "not_found"` where this guide shows a response body, the deployment is running an older backend
 > than that commit.
 
