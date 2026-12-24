@@ -20,6 +20,8 @@ import { FloorSummary } from "./floor-summary";
 import {
   isFloorAction,
   isMissingInput,
+  isNotAdmitted,
+  isReputationUnavailable,
   isRoutingPolicy,
   isUnreachable,
 } from "./floor-notices";
@@ -221,6 +223,135 @@ describe("isUnreachable — an endpoint that failed its health check", () => {
     expect(text).not.toContain("lower bound");
     expect(text).not.toContain("No reputation entry exists");
     expect(text).not.toContain("The reputation floor acted on");
+  });
+});
+
+describe("isNotAdmitted — an operator agent admission has not let through", () => {
+  /** A bound operator agent whose admission state is neither canary nor
+   *  admitted. Its bound is null on purpose: no reputation verdict was taken. */
+  const NOT_ADMITTED = {
+    reason_code: "not_admitted",
+    lower_bound_bps: null,
+    reason: "admission state is bound, not routable",
+  };
+
+  it.each([
+    ["not_admitted", true],
+    ["unbound_endpoint", false],
+    ["below_floor", false],
+  ] as const)("%s → %s", (code, expected) => {
+    const [n] = screened([wire("a", { reason_code: code })]).notices ?? [];
+    expect(isNotAdmitted(n)).toBe(expected);
+    if (expected) expect(isFloorAction(n)).toBe(false);
+  });
+
+  it("is said apart in the summary, never as the floor acting", () => {
+    const plan = screened([
+      wire("a"),
+      wire("b", NOT_ADMITTED),
+      wire("c", NOT_ADMITTED),
+    ]);
+    const { container } = render(<FloorSummary plan={plan} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain("the floor acted on 1 agent");
+    expect(text).toContain(
+      "2 operator agents that have not passed admission yet were left out",
+    );
+  });
+
+  it("wears its own mark in the panel, with no numbers row", () => {
+    const plan = screened([wire("a", NOT_ADMITTED)]);
+    const { container } = render(<ExclusionsPanel plan={plan} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain("not admitted");
+    expect(text).toContain("1 not admitted yet");
+    expect(text).toContain(
+      "It has not passed admission yet: its admission state is neither canary nor admitted, so it is not routable. That is not a verdict on its reputation.",
+    );
+    expect(text).toContain(
+      "These agents have not passed admission yet, so they were not offered to the planner.",
+    );
+    expect(text).not.toContain("none on record");
+    expect(text).not.toContain("lower bound");
+    expect(text).not.toContain("No reputation entry exists");
+    expect(text).not.toContain("The reputation floor acted on");
+  });
+
+  it("is counted apart in both sections beside a floor action", () => {
+    const plan = screened([wire("a"), wire("b", NOT_ADMITTED)]);
+    expect(summaryCount(plan)).toBe(1);
+    expect(panelCount(plan)).toBe(1);
+    const { container } = render(<ExclusionsPanel plan={plan} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain(
+      "The reputation floor acted on some of these agents",
+    );
+    expect(text).toContain(
+      "Those marked “not admitted” have not passed admission yet",
+    );
+  });
+});
+
+describe("isReputationUnavailable — an operator agent held out on a failed read", () => {
+  /** An outside agent whose reputation read failed, held out rather than
+   *  routed on the prior. Its bound is null: the only numbers were the
+   *  prior's, and they decided nothing. */
+  const UNREAD = {
+    reason_code: "reputation_unavailable",
+    lower_bound_bps: null,
+    reason: "reputation read failed and no recent reading clears the floor",
+  };
+
+  it.each([
+    ["reputation_unavailable", true],
+    ["not_admitted", false],
+    ["below_floor", false],
+  ] as const)("%s → %s", (code, expected) => {
+    const [n] = screened([wire("a", { reason_code: code })]).notices ?? [];
+    expect(isReputationUnavailable(n)).toBe(expected);
+    if (expected) expect(isFloorAction(n)).toBe(false);
+  });
+
+  it("is said apart in the summary, never as the floor acting", () => {
+    const plan = screened([wire("a"), wire("b", UNREAD), wire("c", UNREAD)]);
+    const { container } = render(<FloorSummary plan={plan} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain("the floor acted on 1 agent");
+    expect(text).toContain(
+      "2 operator agents were held out because their reputation could not be read",
+    );
+  });
+
+  it("wears its own mark in the panel, with no numbers row", () => {
+    const plan = screened([wire("a", UNREAD)]);
+    const { container } = render(<ExclusionsPanel plan={plan} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain("reputation unread");
+    expect(text).toContain("1 with reputation unread");
+    expect(text).toContain(
+      "Its reputation could not be read just now, so it was held out rather than routed on an estimate: an operator's agent is routed only on a recent reading that clears the floor.",
+    );
+    expect(text).toContain(
+      "These agents could not have their reputation read just now, so they were held out rather than routed on an estimate.",
+    );
+    expect(text).not.toContain("none on record");
+    expect(text).not.toContain("lower bound");
+    expect(text).not.toContain("No reputation entry exists");
+    expect(text).not.toContain("The reputation floor acted on");
+  });
+
+  it("is counted apart in both sections beside a floor action", () => {
+    const plan = screened([wire("a"), wire("b", UNREAD)]);
+    expect(summaryCount(plan)).toBe(1);
+    expect(panelCount(plan)).toBe(1);
+    const { container } = render(<ExclusionsPanel plan={plan} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain(
+      "The reputation floor acted on some of these agents",
+    );
+    expect(text).toContain(
+      "Those marked “reputation unread” could not have their reputation read just now",
+    );
   });
 });
 

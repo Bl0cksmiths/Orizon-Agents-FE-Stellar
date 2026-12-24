@@ -62,6 +62,7 @@ import { ModelTag, TierBadge } from "@/components/console/tier-badge";
 import { stepRunner } from "@/lib/plan-tier";
 import { FiatFund } from "./fiat-fund";
 import { HandoffNote, InputsNote, PipelineOverview } from "./pipeline-flow";
+import { WhyThisAgent } from "./why-this-agent";
 import { planInputs } from "@/lib/plan-inputs";
 import { PlanProvenance } from "./plan-provenance";
 import { UnderstoodAsPanel } from "./understood-as-panel";
@@ -681,6 +682,9 @@ export function ExecutionPlan({
                 </span>{" "}
                 · {s.est_eta_seconds.toFixed(1)}s
               </div>
+              {/* Its own row under the step: who else was considered and
+                  why this agent. Nothing until the backend sends a record. */}
+              <WhyThisAgent step={s} index={i} />
               {/* The planner's own word on what each step builds on, when it
                   gives one; otherwise the run's order is the handoff. */}
               {inputs !== null ? (

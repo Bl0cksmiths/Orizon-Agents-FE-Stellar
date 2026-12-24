@@ -11,9 +11,11 @@
  */
 import { test, expect } from "@playwright/test";
 import {
+  mockAgentSelection,
   mockAgents,
   mockApi,
   mockApiOutage,
+  mockBindAgentId,
   mockWallet,
   mockWalletAddress,
 } from "./mocks";
@@ -190,5 +192,78 @@ test.describe("operator dashboard", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
+/**
+ * Each agent's selection record (S2-24): counts and reason codes only, and an
+ * agent no plan has considered pointed at the checklist that says whether it
+ * can be routed at all.
+ */
+test.describe("operator dashboard — the selection record", () => {
+  const record = (page: import("@playwright/test").Page, agentId: string) =>
+    page
+      .getByRole("region", { name: "Selection record" })
+      .filter({ hasText: agentId });
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`states the counts and their reasons at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockWallet(page);
+      await mockApi(page);
+      await page.goto("/app/operator");
+
+      const panel = record(page, mockBindAgentId);
+      await expect(
+        panel.getByText("left off the shortlist", { exact: true }),
+      ).toBeVisible();
+      for (const [label, value] of [
+        ["shortlisted", mockAgentSelection.shortlisted],
+        ["chosen", mockAgentSelection.chosen],
+        ["not chosen", mockAgentSelection.not_chosen],
+        ["left off the shortlist", mockAgentSelection.excluded],
+      ] as const) {
+        const tile = panel
+          .locator("[data-stat-tile]")
+          .filter({ has: page.getByText(label, { exact: true }) });
+        await expect(tile).toContainText(String(value));
+        const box = await tile.boundingBox();
+        if (box === null) throw new Error(`expected ${label} to be laid out`);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      }
+      await expect(
+        panel.getByRole("list", { name: "Why it was not chosen" }),
+      ).toContainText("Another shortlisted agent had a higher measured score.");
+      const left = panel.getByRole("list", {
+        name: "Why it was left off the shortlist",
+      });
+      await expect(left.getByRole("listitem")).toHaveCount(3);
+      // A code this build has no words for is shown as itself, not dropped.
+      await expect(left).toContainText("solar_flare");
+    });
+  }
+
+  test("points an agent no plan considered at the onboarding checklist", async ({
+    page,
+  }) => {
+    await mockWallet(page);
+    await mockApi(page);
+    await page.goto("/app/operator");
+
+    const other = mockAgents.find(
+      (a) => a.owner === mockWalletAddress && a.id !== mockBindAgentId,
+    )!;
+    await expect(record(page, other.id)).toContainText(
+      "The onboarding checklist at the top of this card shows whether it is ready",
+    );
+    await expect(
+      record(page, other.id).locator("[data-stat-tile]"),
+    ).toHaveCount(0);
   });
 });

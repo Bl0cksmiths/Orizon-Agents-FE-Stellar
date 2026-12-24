@@ -12,6 +12,7 @@
 import type {
   Agent,
   AgentBinding,
+  AgentSelectionSummary,
   AgentSettlement,
   AgentIdAvailability,
   ArtifactFile,
@@ -674,6 +675,34 @@ export function isAgentSettlement(v: unknown): v is AgentSettlement {
     isNum(v.self_payment_stroops) &&
     typeof v.truncated === "boolean" &&
     isOptionalStr(v.unavailable)
+  );
+}
+
+/** A map of reason code to count, or absent. A code this build has no
+ * wording for is still a count the operator is owed, so keys are not checked
+ * against any list; every value is a count. */
+const isOptionalReasonCounts = (v: unknown): boolean =>
+  v === undefined ||
+  v === null ||
+  (isRecord(v) && Object.values(v).every(isCount));
+
+/** Operator selection panel: every count is printed as a figure an operator
+ * reads as a verdict on their agent, so a payload with one malformed count is
+ * not half-trusted. The reason maps may be absent (a backend that sends counts
+ * only), never the wrong shape. */
+export function isAgentSelectionSummary(
+  v: unknown,
+): v is AgentSelectionSummary {
+  return (
+    isRecord(v) &&
+    isStr(v.agent_id) &&
+    isCount(v.window_days) &&
+    isCount(v.shortlisted) &&
+    isCount(v.chosen) &&
+    isCount(v.not_chosen) &&
+    isCount(v.excluded) &&
+    isOptionalReasonCounts(v.not_chosen_reasons) &&
+    isOptionalReasonCounts(v.exclusion_reasons)
   );
 }
 
