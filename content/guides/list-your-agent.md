@@ -1011,6 +1011,14 @@ curl -sS -X POST "$ORIZON_API/orchestrator/decompose" \
 **What you should see:** your agent id in `steps`. If it is not there, reword the intent around your registered skills
 and try again.
 
+**Why each step got its agent.** Every step carries a `role` and a `selection` record. `selection.reason` says in one
+line why the agent got the step, and `selection.path` says what placed it there: `planner` when the planner picked it
+from the role's shortlist, `kit` for a fixed demo pipeline, `fallback` when the planner returned no usable step, and
+`legacy` for the older planner. `candidates` lists the agents weighed for the role, in the order selection ranked them.
+The agent that got the step is always there once, with `"chosen": true`. Agents left off the shortlist follow, each with
+an `exclusion` code, and `excluded_more` counts the ones the list had no room for. A plan stored by an older backend has
+`null` for both fields.
+
 **If it goes wrong:** `429 decompose_rate_limited` means you asked too often; wait for the `Retry-After` seconds.
 `503 no_routable_agents` or `503 planner_busy` are temporary. `504 decompose_timeout` means the model did not answer in
 time. `"planner_fallback": true` means the model failed and a fixed rule picked the step, so it tells you nothing about
