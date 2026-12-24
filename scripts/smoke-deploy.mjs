@@ -483,17 +483,23 @@ function checkContractParity(live) {
   const { rows, problems } = compareLiveContracts(live, source?.book);
 
   const against = source?.path ?? "no address book";
+  // A pending row (a rollout contract the backend does not report yet) passes
+  // but was not compared, so it is counted apart and never as a match.
+  const pending = rows.filter((row) => row.pending).length;
   const summary =
     problems.length === 0
-      ? `${rows.length} live contract ids match ${against}`
+      ? `${rows.length - pending} live contract ids match ${against}` +
+        (pending > 0
+          ? `, ${pending} pending until the backend reports them`
+          : "")
       : `${problems.length} ${problems.length === 1 ? "problem" : "problems"} against ${against}`;
   return { compared: true, summary, rows, problems };
 }
 
 /**
  * checkContractParity on the network body, printed as a row with each
- * matching id and each problem under it. An address book that cannot be read
- * is a failure, never a pass.
+ * matching id, each pending id and each problem under it. An address book
+ * that cannot be read is a failure, never a pass.
  *
  * @param {unknown} live  the NETWORK_PATH body; undefined if none arrived
  * @returns {ReturnType<typeof checkContractParity>}
@@ -513,7 +519,13 @@ function reportContractParity(live) {
   const parityOk = parity.problems.length === 0;
   console.log(`  ${parityOk ? "✓" : "✗"} contract parity → ${parity.summary}`);
   for (const row of parity.rows) {
-    if (row.ok) console.log(`      ok  ${row.name}  ${row.canonical}`);
+    if (row.pending) {
+      console.log(
+        `    pend  ${row.name}  ${row.canonical} (not reported by the backend yet)`,
+      );
+    } else if (row.ok) {
+      console.log(`      ok  ${row.name}  ${row.canonical}`);
+    }
   }
   for (const problem of parity.problems) {
     console.log(`    FAIL  ${problem.split("\n")[0]}`);

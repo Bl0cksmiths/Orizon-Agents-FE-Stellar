@@ -108,13 +108,14 @@ let runs = 0;
 
 /**
  * Lays the inputs out as the script expects them and runs it.
- * @param {{ readmeText?: string, fallbacks?: object, books?: { testnet?: object, mainnet?: object } | null }} [inputs]
+ * @param {{ readmeText?: string, fallbacks?: object, books?: { testnet?: object, mainnet?: object } | null, pins?: object, v3Pins?: object }} [inputs]
  */
 function check({
   readmeText = readme(),
   fallbacks = FALLBACKS,
   books = {},
   pins = { public: null, testnet: null },
+  v3Pins = { public: null, testnet: { xlm: null, usdc: null } },
 } = {}) {
   const root = join(scratch, String((runs += 1)));
   mkdirSync(join(root, "scripts"), { recursive: true });
@@ -126,6 +127,10 @@ function check({
     JSON.stringify(fallbacks),
   );
   writeFileSync(join(root, "lib", "escrow-address.json"), JSON.stringify(pins));
+  writeFileSync(
+    join(root, "lib", "escrow-v3-address.json"),
+    JSON.stringify(v3Pins),
+  );
   const contracts = join(root, "contracts");
   if (books !== null) {
     mkdirSync(contracts);
@@ -322,4 +327,174 @@ test("fails a README escrow v2 row that links v1's escrow", () => {
   });
   assert.equal(status, 1, out);
   assert.match(out, /the testnet payment_escrow_v2 is /);
+});
+
+// ── the escrow v3 pins ────────────────────────────────────────
+
+const V3_XLM = id("TX");
+const V3_USDC = id("TU");
+const USDC_SAC = id("TD");
+
+/** The testnet book once both escrow v3 instances and the USDC SAC are recorded. */
+const V3_BOOK = Object.freeze({
+  ...TESTNET,
+  payment_escrow_v3_xlm: V3_XLM,
+  payment_escrow_v3_usdc: V3_USDC,
+  usdc_sac: USDC_SAC,
+});
+
+test("v3 pin null is pending", () => {
+  const { status, out } = check({ books: { testnet: V3_BOOK } });
+  assert.equal(status, 0, out);
+  assert.match(out, /pend {2}escrow v3 xlm pin \(testnet\) {2}not pinned/);
+  assert.match(out, /pend {2}escrow v3 usdc pin \(testnet\) {2}not pinned/);
+  assert.match(out, /pend {2}escrow v3 pins \(public\) {2}not pinned/);
+  // Pending is not compared: the total still counts only real comparisons.
+  assert.match(out, /All 2 fallback contract ids/);
+});
+
+test("v3 pin equal to book passes", () => {
+  const { status, out } = check({
+    books: { testnet: V3_BOOK },
+    v3Pins: { public: null, testnet: { xlm: V3_XLM, usdc: V3_USDC } },
+  });
+  assert.equal(status, 0, out);
+  assert.match(
+    out,
+    new RegExp(`  ok {2}escrow v3 xlm pin \\(testnet\\) {2}${V3_XLM}`),
+  );
+  assert.match(
+    out,
+    new RegExp(`  ok {2}escrow v3 usdc pin \\(testnet\\) {2}${V3_USDC}`),
+  );
+  assert.match(out, /All 4 fallback contract ids/);
+});
+
+test("v3 pin with no book key fails", () => {
+  const { status, out } = check({
+    v3Pins: { public: null, testnet: { xlm: V3_XLM, usdc: null } },
+  });
+  assert.equal(status, 1, out);
+  assert.match(out, /FAIL {2}escrow v3 xlm pin \(testnet\)/);
+  assert.match(out, /no "payment_escrow_v3_xlm" in addresses\.json/);
+});
+
+// The two instances share one wasm and differ only in their token, so the
+// pin that swaps them is the likeliest mistake and must not pass.
+test("v3 pins that trade assets fail", () => {
+  const { status, out } = check({
+    books: { testnet: V3_BOOK },
+    v3Pins: { public: null, testnet: { xlm: V3_USDC, usdc: V3_XLM } },
+  });
+  assert.equal(status, 1, out);
+  assert.match(
+    out,
+    new RegExp(
+      `FAIL {2}escrow v3 xlm pin \\(testnet\\) {2}${V3_USDC} != ${V3_XLM}`,
+    ),
+  );
+  assert.match(out, /FAIL {2}escrow v3 usdc pin \(testnet\)/);
+});
+
+test("fails when a network's v3 pins are missing an asset", () => {
+  const { status, out } = check({
+    books: { testnet: V3_BOOK },
+    v3Pins: { public: null, testnet: { xlm: V3_XLM } },
+  });
+  assert.equal(status, 1, out);
+  assert.match(
+    out,
+    /escrow-v3-address\.json has no "usdc" pin under "testnet"/,
+  );
+});
+
+test("fails when the v3 pin file is missing a network", () => {
+  const { status, out } = check({
+    v3Pins: { testnet: { xlm: null, usdc: null } },
+  });
+  assert.equal(status, 1, out);
+  assert.match(out, /escrow-v3-address\.json is missing the "public" entry/);
+});
+
+test("fails when a network's v3 pins are not an asset map", () => {
+  const { status, out } = check({
+    books: { testnet: V3_BOOK },
+    v3Pins: { public: null, testnet: V3_XLM },
+  });
+  assert.equal(status, 1, out);
+  assert.match(
+    out,
+    /escrow-v3-address\.json "testnet" must be null or \{ "xlm", "usdc" \}/,
+  );
+});
+
+/** The testnet README with `rows` added at the top of its table. */
+const withTestnetRows = (...rows) =>
+  readme().replace("## Testnet\n", `## Testnet\n${rows.join("\n")}\n`);
+
+test("README label PaymentEscrow v3 XLM resolves to payment_escrow_v3_xlm and not to PaymentEscrow", () => {
+  const passing = check({
+    readmeText: withTestnetRows(
+      `| **PaymentEscrow v3 XLM** | ${cell("testnet", V3_XLM)} |`,
+      `| **PaymentEscrow v3 USDC** | ${cell("testnet", V3_USDC)} |`,
+      `| USDC SAC (Circle testnet USDC) | ${cell("testnet", USDC_SAC)} |`,
+    ),
+    books: { testnet: V3_BOOK },
+  });
+  assert.equal(passing.status, 0, passing.out);
+  assert.match(passing.out, /All 2 fallback contract ids and 15 README ids/);
+
+  // v1's escrow under the v3 label: held to the v3 key, so it fails.
+  const v1 = check({
+    readmeText: withTestnetRows(
+      `| **PaymentEscrow v3 XLM** | ${cell("testnet", TESTNET.payment_escrow)} |`,
+    ),
+    books: { testnet: V3_BOOK },
+  });
+  assert.equal(v1.status, 1, v1.out);
+  assert.match(v1.out, /the testnet payment_escrow_v3_xlm is /);
+});
+
+test("fails a README row whose v3 instance is the other asset's", () => {
+  const { status, out } = check({
+    readmeText: withTestnetRows(
+      `| **PaymentEscrow v3 USDC** | ${cell("testnet", V3_XLM)} |`,
+    ),
+    books: { testnet: V3_BOOK },
+  });
+  assert.equal(status, 1, out);
+  assert.match(out, /the testnet payment_escrow_v3_usdc is /);
+});
+
+test("fails a README USDC SAC row that links the native asset's SAC", () => {
+  const { status, out } = check({
+    readmeText: withTestnetRows(
+      `| USDC SAC | ${cell("testnet", TESTNET.asset_sac)} |`,
+    ),
+    books: { testnet: V3_BOOK },
+  });
+  assert.equal(status, 1, out);
+  assert.match(out, /the testnet usdc_sac is /);
+});
+
+// A row naming two unrelated labels cannot be tied to one contract, so its
+// link falls back to the weaker "deployed on this network" rule. Pinned here
+// so the README keeps each SAC in its own row (the stricter check).
+test("a README row naming two labels falls back to any deployed id", () => {
+  const twoLabels = (contract) =>
+    withTestnetRows(
+      `| **PaymentEscrow v3 USDC** on the USDC SAC | ${cell("testnet", contract)} |`,
+    );
+  const weak = check({
+    readmeText: twoLabels(TESTNET.agent_registry),
+    books: { testnet: V3_BOOK },
+  });
+  assert.equal(weak.status, 0, weak.out);
+
+  const stray = check({
+    readmeText: twoLabels(id("ZZ")),
+    books: { testnet: V3_BOOK },
+  });
+  assert.equal(stray.status, 1, stray.out);
+  assert.match(stray.out, /not a deployed testnet contract/);
 });
