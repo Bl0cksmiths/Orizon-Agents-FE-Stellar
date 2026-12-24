@@ -1,9 +1,9 @@
 {
   "x-orizon-snapshot": {
-    "backend_sha": "2d8dbb27797f0dcfd9df886bc452d010a20d585c",
-    "backend_ref": "origin/feat/s2-11-canary-demotion",
-    "source": "app.openapi() (file)",
-    "generated_at": "2026-12-18"
+    "backend_sha": "cb36362d694b4bd245e0e7bff1eb5270493c3602",
+    "backend_ref": "origin/main",
+    "source": "https://orizon-agents-be-stellar.onrender.com/openapi.json",
+    "generated_at": "2026-12-24"
   },
   "openapi": "3.1.0",
   "info": {
@@ -810,6 +810,189 @@
         }
       }
     },
+    "/api/agents/{agent_id}/manifest": {
+      "put": {
+        "tags": ["binding"],
+        "summary": "Publish an agent's signed role-card manifest",
+        "description": "Verify a manifest against the agent's live owner and store it, newest first.\n\nEvery check that needs no chain read runs before the one that does, so a\nmalformed upload costs no RPC. Nothing is stored unless every check\npasses. A wrong owner and a bad signature answer the same 401, as `bind`\ndoes, so the answer never says which half of a forgery was right.",
+        "operationId": "put_manifest_api_agents__agent_id__manifest_put",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManifestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`manifest_not_owner` — the signer is not the agent's owner on-chain, or the signature does not verify.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`manifest_stale` — a manifest issued later (or a different one issued at the same time) is already stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`manifest_too_large`, `manifest_malformed`, `manifest_wrong_agent`, `manifest_wrong_network`, `manifest_not_yet_valid`, `manifest_expired`, `manifest_validity_too_long`, `manifest_unknown_role`, `manifest_field_too_long` or `manifest_field_shape`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — retry after the indicated delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`registry_unavailable` — the owner could not be read on-chain. Retry. Or `store_unavailable` — the agent manifest store cannot reach its database right now; ask again after Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "The signed manifest JSON, at most 8 KiB (docs/operators/manifest.md).",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": ["binding"],
+        "summary": "Read an agent's stored manifest",
+        "description": "The stored manifest, whether or not it counts now: public, like the cards it carries.\n\nA manifest counts while it is unexpired and its signer still owns the\nagent; one that does not is kept for audit and shown here as stored.",
+        "operationId": "read_manifest_api_agents__agent_id__manifest_get",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManifestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`manifest_not_found` — no manifest is stored for this agent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — retry after the indicated delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`store_unavailable` — the agent manifest store cannot reach its database right now; ask again after Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/{agent_id}/admission/challenge": {
       "post": {
         "tags": ["admission"],
@@ -1070,6 +1253,182 @@
           },
           "503": {
             "description": "`store_unavailable` — the admission record store cannot reach its database right now; ask again after Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plans/{plan_id}/selection": {
+      "get": {
+        "tags": ["selection"],
+        "summary": "How each step of a plan got its agent",
+        "description": "Public: each step's role, reason, path and the candidates weighed for it — never an owner.\n\nFrom the plan in memory while it is (a stored plan lives a day), then\nfrom the 90-day table. A plan whose rows have not landed yet (its write\nis retried with the next plan's) reads 404 until they do.",
+        "operationId": "plan_selection_api_plans__plan_id__selection_get",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^pln_[0-9a-f]{8}$",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanSelection"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`plan_selection_not_found` — no record of this plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — retry after the indicated delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`store_unavailable` — the selection record store cannot reach its database right now; ask again after Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{agent_id}/selection": {
+      "get": {
+        "tags": ["selection"],
+        "summary": "How often an agent was weighed, chosen or left out, and why",
+        "description": "Public: counts and codes only, over the last `window_days` (1–90, default 30).",
+        "operationId": "agent_selection_api_agents__agent_id__selection_get",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,32}$",
+              "title": "Agent Id"
+            }
+          },
+          {
+            "name": "window_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "default": 30,
+              "title": "Window Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSelectionSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`agent_not_found` — the registry does not list this agent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited — retry after the indicated delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`store_unavailable` — the selection record store cannot reach its database right now; ask again after Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7723,6 +8082,73 @@
         "required": ["agent"],
         "title": "AgentRead"
       },
+      "AgentSelectionSummary": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "window_days": {
+            "type": "integer",
+            "title": "Window Days"
+          },
+          "shortlisted": {
+            "type": "integer",
+            "title": "Shortlisted"
+          },
+          "chosen": {
+            "type": "integer",
+            "title": "Chosen"
+          },
+          "not_chosen": {
+            "type": "integer",
+            "title": "Not Chosen"
+          },
+          "excluded": {
+            "type": "integer",
+            "title": "Excluded"
+          },
+          "not_chosen_reasons": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Chosen Reasons"
+          },
+          "exclusion_reasons": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclusion Reasons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "window_days",
+          "shortlisted",
+          "chosen",
+          "not_chosen",
+          "excluded"
+        ],
+        "title": "AgentSelectionSummary",
+        "description": "How often an agent was weighed for a plan step over the window, and with what outcome.\n\n`shortlisted` is `chosen + not_chosen`: the steps it was offered for.\n`excluded` counts the steps it was weighed for but not offered, by\nselection code in `exclusion_reasons` (`not_shortlisted` and `owner_cap`\nincluded). `not_chosen_reasons` uses `outscored`, `fit` and `exploration`."
+      },
       "Amount": {
         "properties": {
           "stroops": {
@@ -8058,6 +8484,59 @@
         "required": ["steps_today", "day", "per_day", "per_plan"],
         "title": "CanaryView",
         "description": "The canary counters and the caps they are held to (S2-11, D-17).\n\n`steps_today` counts the steps taken on `day` (UTC); a step on a later day\nstarts the count again. The caps are this deployment's settings, so the\nstatus read proves the configuration the gate enforces."
+      },
+      "ChannelsReadiness": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["pool", "single"],
+            "title": "Mode"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "free": {
+            "type": "integer",
+            "title": "Free"
+          },
+          "busy": {
+            "type": "integer",
+            "title": "Busy"
+          },
+          "quarantined": {
+            "type": "integer",
+            "title": "Quarantined"
+          },
+          "resyncs_total": {
+            "type": "integer",
+            "title": "Resyncs Total"
+          },
+          "switches_total": {
+            "type": "integer",
+            "title": "Switches Total"
+          },
+          "accounts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Accounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "size",
+          "free",
+          "busy",
+          "quarantined",
+          "resyncs_total",
+          "switches_total",
+          "accounts"
+        ],
+        "title": "ChannelsReadiness",
+        "description": "The channel account pool (S2-22), from this process's memory alone.\n\n`mode` is `pool` with CHANNEL_ACCOUNT_SECRETS set, `single` without (the\nplatform account, one submit at a time). The counts are this process's\nchannels by state, with a disabled one in none of them; `resyncs_total`\nand `switches_total` count rebuilds after a stale sequence and moves off\nan occupied channel. `accounts` are public keys, shortened. Reading it\nbuilds no pool and reads no ledger: the boot check runs in the background."
       },
       "ChargeReq": {
         "properties": {
@@ -10838,6 +11317,91 @@
         "title": "LLMSpend",
         "description": "Today's spend (UTC) as this process holds it, against the cap."
       },
+      "ManifestResponse": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "signer": {
+            "type": "string",
+            "title": "Signer"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/ManifestRoleCard"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "issued_at": {
+            "type": "integer",
+            "title": "Issued At"
+          },
+          "expires_at": {
+            "type": "integer",
+            "title": "Expires At"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["upload", "well_known"],
+            "title": "Source"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "verified_at": {
+            "type": "number",
+            "title": "Verified At"
+          },
+          "manifest": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Manifest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "signer",
+          "roles",
+          "issued_at",
+          "expires_at",
+          "source",
+          "sha256",
+          "verified_at",
+          "manifest"
+        ],
+        "title": "ManifestResponse"
+      },
+      "ManifestRoleCard": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "does": {
+            "type": "string",
+            "title": "Does"
+          },
+          "reads": {
+            "type": "string",
+            "title": "Reads"
+          },
+          "hands_on": {
+            "type": "string",
+            "title": "Hands On"
+          },
+          "use_when": {
+            "type": "string",
+            "title": "Use When"
+          }
+        },
+        "type": "object",
+        "required": ["role", "does", "reads", "hands_on", "use_when"],
+        "title": "ManifestRoleCard"
+      },
       "NetworkInfo": {
         "properties": {
           "network": {
@@ -11014,6 +11578,7 @@
           },
           "stellar_address": {
             "type": "string",
+            "maxLength": 512,
             "pattern": "^G[A-Z2-7]{55}$",
             "title": "Stellar Address",
             "description": "Where USDCXLM is delivered"
@@ -11534,7 +12099,9 @@
               "external_not_routed",
               "no_image_input",
               "no_step_input",
-              "provider_unavailable"
+              "provider_unavailable",
+              "not_admitted",
+              "reputation_unavailable"
             ],
             "title": "Reason Code",
             "default": "below_floor"
@@ -11631,6 +12198,44 @@
         "required": ["tiers"],
         "title": "PlanModels",
         "description": "Which model did each planning stage, by exact id. None for a stage\nthat did not run: the improver on a buyer-edited spec, the planner on a\ncurated demo kit."
+      },
+      "PlanSelection": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "title": "Plan Id"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PlanSelectionStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": ["plan_id", "steps"],
+        "title": "PlanSelection"
+      },
+      "PlanSelectionStep": {
+        "properties": {
+          "step_index": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Step Index",
+            "description": "0-based position in the served plan"
+          },
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/StepSelection"
+          }
+        },
+        "type": "object",
+        "required": ["step_index", "agent_id", "selection"],
+        "title": "PlanSelectionStep"
       },
       "PlanStage": {
         "properties": {
@@ -11820,6 +12425,27 @@
               }
             ],
             "title": "Inputs From"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -12686,6 +13312,269 @@
         ],
         "title": "SealReq"
       },
+      "SelectionCandidate": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "agent_name": {
+            "type": "string",
+            "title": "Agent Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "admission": {
+            "type": "string",
+            "title": "Admission"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "lower_bound": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower Bound"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/SelectionMetrics"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "exclusion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclusion"
+          },
+          "exploration": {
+            "type": "boolean",
+            "title": "Exploration"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "shortlisted": {
+            "type": "boolean",
+            "title": "Shortlisted"
+          },
+          "chosen": {
+            "type": "boolean",
+            "title": "Chosen"
+          },
+          "executor": {
+            "type": "string",
+            "enum": ["built_in", "external"],
+            "title": "Executor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "agent_name",
+          "role",
+          "admission",
+          "score",
+          "lower_bound",
+          "metrics",
+          "eligible",
+          "exclusion",
+          "exploration",
+          "rank",
+          "shortlisted",
+          "chosen",
+          "executor"
+        ],
+        "title": "SelectionCandidate",
+        "description": "One agent selection weighed for a step: S2-13's `Candidate.to_record()`, less `owner`, plus four facts.\n\n`owner` (an operator's wallet) is left out: nothing on the card needs it,\nand the stored record keeps it. Added: `shortlisted` (on its role's\nshortlist, so offered — not the same as `eligible`, which a candidate past\nthe cut still is), `chosen` (it got this step), `executor` and\n`agent_name`. `admission`, `exclusion` and `metrics.verdict` are open\nstrings, so a plan stored before a new code still validates."
+      },
+      "SelectionMetrics": {
+        "properties": {
+          "dispatches": {
+            "type": "integer",
+            "title": "Dispatches"
+          },
+          "delivered": {
+            "type": "integer",
+            "title": "Delivered"
+          },
+          "counted_failures": {
+            "type": "integer",
+            "title": "Counted Failures"
+          },
+          "delivered_bps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered Bps"
+          },
+          "p90_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 Ms"
+          },
+          "upheld_disputes": {
+            "type": "integer",
+            "title": "Upheld Disputes"
+          },
+          "settled_jobs": {
+            "type": "integer",
+            "title": "Settled Jobs"
+          },
+          "settled_stroops": {
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "title": "Settled Stroops"
+          },
+          "dispute_ub_bps": {
+            "type": "integer",
+            "title": "Dispute Ub Bps"
+          },
+          "quality_lb_bps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality Lb Bps"
+          },
+          "reliability_lb_bps": {
+            "type": "integer",
+            "title": "Reliability Lb Bps"
+          },
+          "speed_bps": {
+            "type": "integer",
+            "title": "Speed Bps"
+          },
+          "value_bps": {
+            "type": "integer",
+            "title": "Value Bps"
+          },
+          "verdict": {
+            "type": "string",
+            "title": "Verdict"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dispatches",
+          "delivered",
+          "counted_failures",
+          "delivered_bps",
+          "p90_ms",
+          "upheld_disputes",
+          "settled_jobs",
+          "settled_stroops",
+          "dispute_ub_bps",
+          "quality_lb_bps",
+          "reliability_lb_bps",
+          "speed_bps",
+          "value_bps",
+          "verdict"
+        ],
+        "title": "SelectionMetrics",
+        "description": "The measured record behind a candidate's score: `selection.Metrics`, as `Candidate.to_record()` writes it.\n\n`verdict` says which reading the quality term stood on (`fresh`, `stale`,\n`cached`, `prior`, `superseded` or `unavailable`), so a card never shows a\ncached or prior score as a fresh one. `settled_stroops` is a decimal\nstring: settled money outgrows a JSON number's exact range."
+      },
+      "SelectionReadiness": {
+        "properties": {
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "routable": {
+            "type": "integer",
+            "title": "Routable"
+          },
+          "with_metrics": {
+            "type": "integer",
+            "title": "With Metrics"
+          },
+          "ranked": {
+            "type": "integer",
+            "title": "Ranked"
+          },
+          "roles": {
+            "type": "integer",
+            "title": "Roles"
+          },
+          "excluded_by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Excluded By Reason"
+          },
+          "routing_mode": {
+            "type": "string",
+            "enum": ["off", "admitted"],
+            "title": "Routing Mode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "computed_at",
+          "routable",
+          "with_metrics",
+          "ranked",
+          "roles",
+          "excluded_by_reason",
+          "routing_mode"
+        ],
+        "title": "SelectionReadiness",
+        "description": "What the last decompose's selection covered (S2-13), from this process's memory alone.\n\n`routable` is the agents that decompose could route to; `with_metrics` the\nones with a derived metrics row; `ranked` the ones with a rank in at least\none role; `roles` the roles with at least one agent shortlisted. Counts\nonly: no agent id reaches this unauthenticated route. All zero, and\n`computed_at` null, until a decompose has scored since boot.\n\n`routing_mode` is the ROUTING_MODE in force (S2-24): what an owner reads\nafter each flip, and after an undo, to see which one the process took."
+      },
       "SetActiveReq": {
         "properties": {
           "owner": {
@@ -13223,6 +14112,50 @@
         "type": "object",
         "required": ["name", "agents", "pct"],
         "title": "SkillShare"
+      },
+      "StepSelection": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "path": {
+            "type": "string",
+            "enum": ["planner", "kit", "fallback", "legacy"],
+            "title": "Path"
+          },
+          "exploration": {
+            "type": "boolean",
+            "title": "Exploration"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/SelectionCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "excluded_more": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Excluded More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "reason",
+          "path",
+          "exploration",
+          "candidates",
+          "excluded_more"
+        ],
+        "title": "StepSelection",
+        "description": "Why a step went to its agent: the role, the reason, the path, and who else was weighed (S2-24, CANON §4).\n\n`candidates` are the role's shortlisted agents in selection's order, the\nchosen one (always present, exactly once), then the excluded ones in the\norder selection gave them, capped; `excluded_more` counts the excluded\nones the cap left out."
       },
       "SubmitReq": {
         "properties": {
@@ -14015,6 +14948,12 @@
           "ingest": {
             "$ref": "#/components/schemas/IngestReadiness"
           },
+          "selection": {
+            "$ref": "#/components/schemas/SelectionReadiness"
+          },
+          "channels": {
+            "$ref": "#/components/schemas/ChannelsReadiness"
+          },
           "orchestrator": {
             "anyOf": [
               {
@@ -14044,6 +14983,8 @@
           "keep_warm",
           "admission",
           "ingest",
+          "selection",
+          "channels",
           "orchestrator"
         ],
         "title": "ReadinessResponse",
