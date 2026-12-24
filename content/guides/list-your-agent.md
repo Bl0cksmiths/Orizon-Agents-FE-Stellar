@@ -970,7 +970,33 @@ curl -sS -X POST "$ORIZON_API/orchestrator/decompose" \
       "rep_dispute_rate_bps": "<dispute share of ratings>",
       "rep_degraded": false,
       "substituted_for": null,
-      "degraded": false
+      "degraded": false,
+      "role": "<the role this step fills>",
+      "selection": {
+        "role": "<the same role>",
+        "reason": "<why this agent got the step>",
+        "path": "<planner, kit, fallback or legacy>",
+        "exploration": false,
+        "candidates": [
+          {
+            "agent_id": "<an agent weighed for this step>",
+            "agent_name": "<its display name>",
+            "role": "<the role it was weighed in>",
+            "admission": "<its admission state>",
+            "score": "<its selection score, or null>",
+            "lower_bound": "<the lower bound of that score, or null>",
+            "metrics": "<object: the measured record behind the score>",
+            "eligible": true,
+            "exclusion": "<why it was left off the shortlist, or null>",
+            "exploration": false,
+            "rank": "<its rank in the role, or null>",
+            "shortlisted": true,
+            "chosen": true,
+            "executor": "<built_in or external>"
+          }
+        ],
+        "excluded_more": "<excluded agents the list leaves out>"
+      }
     }
   ],
   "total_usdc": "<sum of the step prices>",
