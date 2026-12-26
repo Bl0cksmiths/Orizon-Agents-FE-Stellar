@@ -1,0 +1,227 @@
+{
+  "stage": "c",
+  "processes": 2,
+  "incomplete": 0,
+  "n": 16,
+  "success": 15,
+  "failed": 1,
+  "bad_seq_surfaced": 0,
+  "resyncs": 0,
+  "switches": 0,
+  "switches_total": 0,
+  "refusals": {},
+  "reports": [
+    {
+      "stage": "a",
+      "platform": "GDB4N25UYM3YNTTAWX7LSGI2P7OR62QZQXRNQWAGF5TFVENDKCTTCDHP",
+      "sink": "GBOT2LN27KKL7LEB7LQQ47HEL437HRAXUSIVD3N6OCAVURJKVO22EXL7",
+      "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "n": 8,
+      "success": 7,
+      "failed": 1,
+      "bad_seq_surfaced": 0,
+      "refusals": {},
+      "max_latency_s": 13.565,
+      "mode": "pool",
+      "pool_size": 4,
+      "resyncs": 0,
+      "switches": 0,
+      "transactions": [
+        {
+          "index": 0,
+          "status": "error",
+          "latency_s": 1.213,
+          "hash": "30f222c9446c6dccbe13743bbcf60202af340bc445de0dd7a9bc23a1757a52cb",
+          "code": null,
+          "error": "submit failed: None",
+          "ledger": null,
+          "channel": null,
+          "inner_seq": null
+        },
+        {
+          "index": 1,
+          "status": "SUCCESS",
+          "latency_s": 4.978,
+          "hash": "b6a4b5d6f66e5e0ab92e8655b73655336fdb2758887c25ff178767bb6777bd90",
+          "code": null,
+          "error": null,
+          "ledger": 6452616,
+          "channel": "GCCBU3NV4XJC3JBKDHIZNJ7BFPSBJJQE65WWDEF3TGBQNNAM363NVG6E",
+          "inner_seq": 26989943855251463
+        },
+        {
+          "index": 2,
+          "status": "SUCCESS",
+          "latency_s": 5.004,
+          "hash": "4e083cb93e1b93f02949aebda7634bb3d771825a0101de0d26756278a668452b",
+          "code": null,
+          "error": null,
+          "ledger": 6452616,
+          "channel": "GDCUAMBSILK3RON33UUND7DHZX7ISS5VTPKYBRRIUK6EZAKYPO6UFV6P",
+          "inner_seq": 26989948150218759
+        },
+        {
+          "index": 3,
+          "status": "SUCCESS",
+          "latency_s": 5.012,
+          "hash": "d69049ed8105e2fa06104b83c58b9937ac7ace9fcc03d4439aea04fa3fe1c6f2",
+          "code": null,
+          "error": null,
+          "ledger": 6452616,
+          "channel": "GCZIZADDWT6H6KFY4OWGFE6UJXIV2TAYGPY4AFEGDXFNKUQLNVJLHT5O",
+          "inner_seq": 26989952445186056
+        },
+        {
+          "index": 4,
+          "status": "SUCCESS",
+          "latency_s": 9.313,
+          "hash": "7641976504c098831e473ffb70e11a30128dce86764cb5479163aaa4f4eb85c7",
+          "code": null,
+          "error": null,
+          "ledger": 6452617,
+          "channel": "GCZIZADDWT6H6KFY4OWGFE6UJXIV2TAYGPY4AFEGDXFNKUQLNVJLHT5O",
+          "inner_seq": 26989952445186057
+        },
+        {
+          "index": 5,
+          "status": "SUCCESS",
+          "latency_s": 13.565,
+          "hash": "60ec0dc965101c6758bdbd7a313afcb66ac8b5e602f19daa9de946fca2cbec60",
+          "code": null,
+          "error": null,
+          "ledger": 6452618,
+          "channel": "GCCBU3NV4XJC3JBKDHIZNJ7BFPSBJJQE65WWDEF3TGBQNNAM363NVG6E",
+          "inner_seq": 26989943855251465
+        },
+        {
+          "index": 6,
+          "status": "SUCCESS",
+          "latency_s": 9.274,
+          "hash": "d33b4e8ee93eeb099a9dc2409acad535a861ee487f3e52f00d9c248f10b20865",
+          "code": null,
+          "error": null,
+          "ledger": 6452617,
+          "channel": "GCCBU3NV4XJC3JBKDHIZNJ7BFPSBJJQE65WWDEF3TGBQNNAM363NVG6E",
+          "inner_seq": 26989943855251464
+        },
+        {
+          "index": 7,
+          "status": "SUCCESS",
+          "latency_s": 9.29,
+          "hash": "05d74e0ba3347b850256f00fa5b497fc0f8aeabe49721c5bb2fc9320d90e4fa5",
+          "code": null,
+          "error": null,
+          "ledger": 6452617,
+          "channel": "GDCUAMBSILK3RON33UUND7DHZX7ISS5VTPKYBRRIUK6EZAKYPO6UFV6P",
+          "inner_seq": 26989948150218760
+        }
+      ]
+    },
+    {
+      "stage": "a",
+      "platform": "GDB4N25UYM3YNTTAWX7LSGI2P7OR62QZQXRNQWAGF5TFVENDKCTTCDHP",
+      "sink": "GBOT2LN27KKL7LEB7LQQ47HEL437HRAXUSIVD3N6OCAVURJKVO22EXL7",
+      "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "n": 8,
+      "success": 8,
+      "failed": 0,
+      "bad_seq_surfaced": 0,
+      "refusals": {},
+      "max_latency_s": 9.29,
+      "mode": "pool",
+      "pool_size": 4,
+      "resyncs": 0,
+      "switches": 0,
+      "transactions": [
+        {
+          "index": 0,
+          "status": "SUCCESS",
+          "latency_s": 4.93,
+          "hash": "30f222c9446c6dccbe13743bbcf60202af340bc445de0dd7a9bc23a1757a52cb",
+          "code": null,
+          "error": null,
+          "ledger": 6452616,
+          "channel": "GARJWESXVTP24AWYDMDJBHWF2JSSHIG735BUN3ELLVVRKIFUQ6Y2GOPL",
+          "inner_seq": 26989939560284168
+        },
+        {
+          "index": 1,
+          "status": "SUCCESS",
+          "latency_s": 4.994,
+          "hash": "b6a4b5d6f66e5e0ab92e8655b73655336fdb2758887c25ff178767bb6777bd90",
+          "code": null,
+          "error": null,
+          "ledger": 6452616,
+          "channel": "GCCBU3NV4XJC3JBKDHIZNJ7BFPSBJJQE65WWDEF3TGBQNNAM363NVG6E",
+          "inner_seq": 26989943855251463
+        },
+        {
+          "index": 2,
+          "status": "SUCCESS",
+          "latency_s": 4.988,
+          "hash": "4e083cb93e1b93f02949aebda7634bb3d771825a0101de0d26756278a668452b",
+          "code": null,
+          "error": null,
+          "ledger": 6452616,
+          "channel": "GDCUAMBSILK3RON33UUND7DHZX7ISS5VTPKYBRRIUK6EZAKYPO6UFV6P",
+          "inner_seq": 26989948150218759
+        },
+        {
+          "index": 3,
+          "status": "SUCCESS",
+          "latency_s": 4.934,
+          "hash": "d69049ed8105e2fa06104b83c58b9937ac7ace9fcc03d4439aea04fa3fe1c6f2",
+          "code": null,
+          "error": null,
+          "ledger": 6452616,
+          "channel": "GCZIZADDWT6H6KFY4OWGFE6UJXIV2TAYGPY4AFEGDXFNKUQLNVJLHT5O",
+          "inner_seq": 26989952445186056
+        },
+        {
+          "index": 4,
+          "status": "SUCCESS",
+          "latency_s": 9.245,
+          "hash": "290875757deedef61af65feb367306fab7e33a7fa456f252378645af4b89f97d",
+          "code": null,
+          "error": null,
+          "ledger": 6452617,
+          "channel": "GARJWESXVTP24AWYDMDJBHWF2JSSHIG735BUN3ELLVVRKIFUQ6Y2GOPL",
+          "inner_seq": 26989939560284169
+        },
+        {
+          "index": 5,
+          "status": "SUCCESS",
+          "latency_s": 9.29,
+          "hash": "05d74e0ba3347b850256f00fa5b497fc0f8aeabe49721c5bb2fc9320d90e4fa5",
+          "code": null,
+          "error": null,
+          "ledger": 6452617,
+          "channel": "GDCUAMBSILK3RON33UUND7DHZX7ISS5VTPKYBRRIUK6EZAKYPO6UFV6P",
+          "inner_seq": 26989948150218760
+        },
+        {
+          "index": 6,
+          "status": "SUCCESS",
+          "latency_s": 9.246,
+          "hash": "7641976504c098831e473ffb70e11a30128dce86764cb5479163aaa4f4eb85c7",
+          "code": null,
+          "error": null,
+          "ledger": 6452617,
+          "channel": "GCZIZADDWT6H6KFY4OWGFE6UJXIV2TAYGPY4AFEGDXFNKUQLNVJLHT5O",
+          "inner_seq": 26989952445186057
+        },
+        {
+          "index": 7,
+          "status": "SUCCESS",
+          "latency_s": 9.274,
+          "hash": "d33b4e8ee93eeb099a9dc2409acad535a861ee487f3e52f00d9c248f10b20865",
+          "code": null,
+          "error": null,
+          "ledger": 6452617,
+          "channel": "GCCBU3NV4XJC3JBKDHIZNJ7BFPSBJJQE65WWDEF3TGBQNNAM363NVG6E",
+          "inner_seq": 26989943855251464
+        }
+      ]
+    }
+  ]
+}
