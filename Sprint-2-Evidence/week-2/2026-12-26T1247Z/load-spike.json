@@ -1,0 +1,29 @@
+{
+  "stage": "a",
+  "platform": "GDB4N25UYM3YNTTAWX7LSGI2P7OR62QZQXRNQWAGF5TFVENDKCTTCDHP",
+  "sink": "GBOT2LN27KKL7LEB7LQQ47HEL437HRAXUSIVD3N6OCAVURJKVO22EXL7",
+  "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "n": 1,
+  "success": 1,
+  "failed": 0,
+  "bad_seq_surfaced": 0,
+  "refusals": {},
+  "max_latency_s": 4.57,
+  "mode": "pool",
+  "pool_size": 4,
+  "resyncs": 0,
+  "switches": 0,
+  "transactions": [
+    {
+      "index": 0,
+      "status": "SUCCESS",
+      "latency_s": 4.57,
+      "hash": "1c98c4be2dee1d7c49ca54ff0c3f54568ef5247a987b810c7d089a148e552c50",
+      "code": null,
+      "error": null,
+      "ledger": 6452595,
+      "channel": "GARJWESXVTP24AWYDMDJBHWF2JSSHIG735BUN3ELLVVRKIFUQ6Y2GOPL",
+      "inner_seq": 26989939560284161
+    }
+  ]
+}
