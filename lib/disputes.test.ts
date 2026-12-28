@@ -3281,7 +3281,7 @@ describe("getTaskDisputes — escrow v3 receipts", () => {
         200,
         taskDisputes({
           settlement: v3Settlement(),
-          disputes: [{ ...dispute(0), refund_bps: "all" }],
+          disputes: [{ ...dispute(0), refund_bps: "all" } as never],
         }),
       ),
     );
