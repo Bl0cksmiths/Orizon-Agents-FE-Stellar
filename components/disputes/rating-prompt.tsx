@@ -13,6 +13,12 @@
  * Soroban call only as raw XDR. A declined signature leaves the prompt as it
  * was; a submit lost in flight is said to have maybe landed and is never
  * retried by itself.
+ *
+ * Offered only where it can succeed: this build pins ledger v3 and the
+ * escrow instance the run settled on, and no dispute on the step is open or
+ * being resolved — the ledger refuses a buyer rating on a disputed hold
+ * (OD-S32-C). The signing flow (lib/ratings.ts, and the SDK behind its
+ * guard) loads only when the buyer clicks.
  */
 
 import { useId, useState } from "react";
@@ -22,16 +28,17 @@ import {
   StellarExpertLink,
   defaultExplorerNetwork,
 } from "@/components/ui/stellar-link";
+import { pinnedEscrowV3Asset } from "@/lib/escrow-v3-address";
 import { formatStroops } from "@/lib/money";
-import {
+import { starsForRating, type Stars } from "@/lib/rating-stars";
+import type {
+  PrepareOutcome,
+  PreparedRating,
+  RatingOutcome,
   prepareRating,
   signRating,
-  starsForRating,
-  type PrepareOutcome,
-  type PreparedRating,
-  type RatingOutcome,
-  type Stars,
 } from "@/lib/ratings";
+import { pinnedLedgerV3Id } from "@/lib/reputation-v3-address";
 import type {
   DisputeViewer,
   SettlementStepView,
@@ -122,8 +129,9 @@ export function RatingPrompt({
   viewer,
   signXdr,
   onRated,
-  prepare = prepareRating,
-  sign = signRating,
+  disputeOpen = false,
+  prepare,
+  sign,
 }: {
   settlement: SettlementView;
   step: SettlementStepView;
@@ -132,6 +140,10 @@ export function RatingPrompt({
   signXdr: (xdr: string) => Promise<string>;
   /** A rating landed, or may have: re-read the receipt. */
   onRated: () => void;
+  /** A dispute on this step is open or being resolved. */
+  disputeOpen?: boolean;
+  /** The flow's two halves, for tests; lib/ratings.ts, loaded on click,
+   *  otherwise. */
   prepare?: (
     args: Parameters<typeof prepareRating>[0],
   ) => Promise<PrepareOutcome>;
@@ -143,10 +155,16 @@ export function RatingPrompt({
 
   const rating = step.rating;
   if (!rating) return null;
+  const pinned =
+    pinnedLedgerV3Id(defaultExplorerNetwork) !== null &&
+    pinnedEscrowV3Asset(defaultExplorerNetwork, settlement.escrow_contract) !==
+      null;
   const offered =
     viewer === "payer" &&
+    pinned &&
     rating.rateable &&
     rating.buyer === null &&
+    !disputeOpen &&
     step.hold_state !== "disputed";
 
   const submit = async () => {
@@ -155,7 +173,11 @@ export function RatingPrompt({
       kind: "busy",
       note: "Checking the rating before your wallet opens…",
     });
-    const built = await prepare({
+    const flow =
+      prepare && sign
+        ? { prepareRating: prepare, signRating: sign }
+        : await import("@/lib/ratings");
+    const built = await flow.prepareRating({
       settlement,
       step,
       payer: settlement.payer,
@@ -167,13 +189,17 @@ export function RatingPrompt({
       return;
     }
     setPhase({ kind: "busy", note: decodedCall(step, built.prepared) });
-    const outcome: RatingOutcome = await sign(built.prepared, signXdr, {
-      onSigned: () =>
-        setPhase({
-          kind: "busy",
-          note: "Recording your rating on the ledger…",
-        }),
-    });
+    const outcome: RatingOutcome = await flow.signRating(
+      built.prepared,
+      signXdr,
+      {
+        onSigned: () =>
+          setPhase({
+            kind: "busy",
+            note: "Recording your rating on the ledger…",
+          }),
+      },
+    );
     switch (outcome.stage) {
       case "rejected":
         setPhase({
@@ -278,7 +304,7 @@ export function RatingPrompt({
       <p
         role="status"
         aria-live="polite"
-        className="text-xs leading-relaxed text-muted empty:hidden"
+        className="text-xs leading-relaxed text-muted"
       >
         {phase.note}
         {phase.kind === "done" && phase.tx && (
