@@ -614,7 +614,7 @@ function reasonRefusalMessage(err: ApiError): string | null {
  * dispute of the step that was asked about: a body naming another job or
  * another step is not this step's answer, whatever produced it.
  */
-function duplicateOf(err: ApiError, req: OpenDisputeReq): Dispute | null {
+function duplicateOf(err: ApiError, req: DisputeChallengeReq): Dispute | null {
   const body = err.body;
   if (!isRecord(body)) return null;
   const original = acceptedDispute(body.dispute);
@@ -1492,6 +1492,37 @@ async function liveChallenge(
   );
 }
 
+/** The buyer's reason, trimmed, or a `reason_invalid` refusal with its own
+ *  sentence — an over-long reason is never told it is empty. The same rule
+ *  on escrow v2 and v3. */
+function checkedReason(raw: string): string {
+  const reason = raw.trim();
+  if (reason.length === 0) {
+    throw new DisputeRefusal(
+      "reason_invalid",
+      "Say what went wrong with this step, in words.",
+    );
+  }
+  if (reason.length > MAX_DISPUTE_REASON_CHARS) {
+    throw new DisputeRefusal(
+      "reason_invalid",
+      `Keep the reason to ${MAX_DISPUTE_REASON_CHARS} characters — it is ${reason.length} now.`,
+    );
+  }
+  return reason;
+}
+
+/** Refuses a wallet that is not the recorded payer, before anything is
+ *  asked of the network or the wallet. */
+function requirePayer(payer: string, settlement: SettlementView): void {
+  if (payer !== settlement.payer) {
+    throw new DisputeRefusal(
+      "not_the_payer",
+      "Only the wallet that paid for this workflow can dispute it.",
+    );
+  }
+}
+
 /**
  * Challenge → wallet signature → open, for one step.
  *
@@ -1565,25 +1596,8 @@ export async function raiseDispute(args: {
       );
     }
   };
-  const reason = args.reason.trim();
-  if (reason.length === 0) {
-    throw new DisputeRefusal(
-      "reason_invalid",
-      "Say what went wrong with this step, in words.",
-    );
-  }
-  if (reason.length > MAX_DISPUTE_REASON_CHARS) {
-    throw new DisputeRefusal(
-      "reason_invalid",
-      `Keep the reason to ${MAX_DISPUTE_REASON_CHARS} characters — it is ${reason.length} now.`,
-    );
-  }
-  if (payer !== settlement.payer) {
-    throw new DisputeRefusal(
-      "not_the_payer",
-      "Only the wallet that paid for this workflow can dispute it.",
-    );
-  }
+  const reason = checkedReason(args.reason);
+  requirePayer(payer, settlement);
 
   const target: DisputeChallengeReq = {
     job_id_hex: settlement.job_id_hex,
