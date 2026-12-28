@@ -1,10 +1,10 @@
 import type { Page, Request, Route } from "@playwright/test";
 import type {
-  CreditPolicy,
   DecomposeResponse,
   Dispute,
   DisputeStatus,
   OpenDisputeReq,
+  PlatformCreditPolicy,
   ReputationBatch,
   SettlementStepView,
   SettlementView,
@@ -1807,7 +1807,20 @@ export async function mockApi(
  * Horizon is intercepted too: the provider fetches a balance the moment a
  * session is restored, and a spec must not depend on the public testnet.
  */
-export async function mockWallet(page: Page): Promise<void> {
+/** What the emulated wallet was asked to sign, read with `walletSigns`. */
+export type WalletSigns = { transactions: number; messages: number };
+
+export async function mockWallet(
+  page: Page,
+  opts: {
+    /**
+     * Hand back the transaction it was asked to sign, unchanged, instead of
+     * `mockSignedTxXdr`: escrow v3's dispute checks that the signed envelope
+     * hashes as the one it checked, and signing never changes the hash.
+     */
+    echoXdr?: boolean;
+  } = {},
+): Promise<void> {
   await page.route("**/horizon-testnet.stellar.org/**", (route) =>
     json(route, {
       balances: [{ asset_type: "native", balance: "100.0000000" }],
@@ -1820,12 +1833,19 @@ export async function mockWallet(page: Page): Promise<void> {
       signature,
       signedTxXdr,
       passphrase,
+      echoXdr,
     }: {
       address: string;
       signature: string;
       signedTxXdr: string;
       passphrase: string;
+      echoXdr: boolean;
     }) => {
+      // Every prompt the page opened, so a spec can prove one never was.
+      const signs = { transactions: 0, messages: 0 };
+      (
+        window as unknown as { __orizonWalletSigns: typeof signs }
+      ).__orizonWalletSigns = signs;
       window.localStorage.setItem(
         "orizon.wallet.v2",
         JSON.stringify({ walletId: "freighter", address }),
@@ -1834,7 +1854,12 @@ export async function mockWallet(page: Page): Promise<void> {
 
       window.addEventListener("message", (event: MessageEvent) => {
         const request = event.data as
-          | { source?: string; messageId?: unknown; type?: string }
+          | {
+              source?: string;
+              messageId?: unknown;
+              type?: string;
+              transactionXdr?: string;
+            }
           | null
           | undefined;
         if (!request || request.source !== "FREIGHTER_EXTERNAL_MSG_REQUEST") {
@@ -1870,6 +1895,7 @@ export async function mockWallet(page: Page): Promise<void> {
             });
           // signMessage rides on SUBMIT_BLOB and comes back as `signedBlob`.
           case "SUBMIT_BLOB":
+            signs.messages += 1;
             return reply({ signedBlob: signature, signerAddress: address });
           // signTransaction rides on SUBMIT_TRANSACTION and comes back as
           // `signedTransaction`. Registration needs this one; binding needs
@@ -1879,8 +1905,12 @@ export async function mockWallet(page: Page): Promise<void> {
           // prompts. A spec that drives registration without this reply dies
           // on the fallback below rather than failing anywhere informative.
           case "SUBMIT_TRANSACTION":
+            signs.transactions += 1;
             return reply({
-              signedTransaction: signedTxXdr,
+              signedTransaction:
+                echoXdr && request.transactionXdr
+                  ? request.transactionXdr
+                  : signedTxXdr,
               signerAddress: address,
             });
           default:
@@ -1898,7 +1928,17 @@ export async function mockWallet(page: Page): Promise<void> {
       signature: mockSignature,
       signedTxXdr: mockSignedTxXdr,
       passphrase: "Test SDF Network ; September 2015",
+      echoXdr: opts.echoXdr ?? false,
     },
+  );
+}
+
+/** How many transactions and messages the emulated wallet has signed. */
+export async function walletSigns(page: Page): Promise<WalletSigns> {
+  return page.evaluate(
+    () =>
+      (window as unknown as { __orizonWalletSigns: WalletSigns })
+        .__orizonWalletSigns,
   );
 }
 
@@ -1915,7 +1955,7 @@ export const mockDisputeJobIdHex = "7c2e9b41d05a4f38a6e1b9c3d7f20a58";
  * half is used here so a "50%" in the form can only have come from the policy
  * it was served, never from copy that hard-codes a full refund.
  */
-export const mockCreditPolicy: CreditPolicy = {
+export const mockCreditPolicy: PlatformCreditPolicy = {
   credited_fraction: 0.5,
   funded_by: "platform",
   adjudicated_by: "platform",

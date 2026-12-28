@@ -1611,6 +1611,30 @@ describe("isAuthorizeBuild", () => {
     expect(isAuthorizeBuild(null)).toBe(false);
     expect(isAuthorizeBuild("AAAAAgAAAAB…")).toBe(false);
   });
+
+  // Escrow v3 (S2-30): the version picks the pin, and the id is 32 bytes.
+  it("accepts a v3 build with its escrow and 64-hex auth id", () => {
+    expect(
+      isAuthorizeBuild({
+        ...valid,
+        escrow_version: 3,
+        escrow_contract: `C${"A".repeat(55)}`,
+        auth_id_hex: "ab".repeat(32),
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects a v3 build whose fields are the wrong type or width", () => {
+    expect(isAuthorizeBuild({ ...valid, escrow_version: "3" })).toBe(false);
+    expect(isAuthorizeBuild({ ...valid, escrow_version: 2.5 })).toBe(false);
+    expect(isAuthorizeBuild({ ...valid, escrow_contract: 7 })).toBe(false);
+    expect(isAuthorizeBuild({ ...valid, auth_id_hex: "ab".repeat(16) })).toBe(
+      false,
+    );
+    expect(isAuthorizeBuild({ ...valid, auth_id_hex: "AB".repeat(32) })).toBe(
+      false,
+    );
+  });
 });
 
 describe("isSubmitResult", () => {

@@ -63,6 +63,7 @@ const OTHER_VOICE: Voice = {
 // figure seen without it reads as money taken back from the agent.
 const FUNDED_BY: Record<CreditPolicy["funded_by"], string> = {
   platform: "funded by the platform, not clawed back from the agent",
+  escrow: "returned from the step's payout held in escrow",
 };
 
 /**
@@ -76,6 +77,8 @@ const CHANGED: Record<DisputeStatus, string> = {
   crediting: "is being refunded",
   credited: "was refunded",
   rejected: "was rejected",
+  resolving: "has a decision being recorded",
+  refunded: "was refunded from escrow",
 };
 
 /**
@@ -286,7 +289,18 @@ function pendingStep(
 ): string | null {
   switch (view.status) {
     case "open":
+      // Escrow v3: the payout never left escrow, and the arbiter decides
+      // what share of it comes back — there is no fixed credit to promise.
+      if (view.fundedBy === "escrow") {
+        return `The arbiter is reviewing this dispute; the step's payout stays held in escrow until they decide what share of it goes back to ${voice.wallet}.`;
+      }
       return `The platform is reviewing this dispute; if it is upheld, the step's credit is paid to ${voice.wallet} and ${agent}'s reputation records the dispute.`;
+    case "resolving":
+      return "The arbiter has decided this dispute and the decision is being recorded on Stellar; the held payout moves once it lands.";
+    case "refunded":
+      return view.refund.state === "confirmed"
+        ? null
+        : "The arbiter's refund is recorded, but its transaction is not on record yet; the held payout cannot be paid twice.";
     case "upheld":
       // Decided, not paid. The backend leaves a dispute here in two ways it
       // does not tell apart on the record: no transfer was ever attempted,
@@ -332,9 +346,20 @@ function settledStep(
   formatAmount: (n: number) => string,
 ): string {
   if (view.status === "rejected") {
-    return `The platform did not uphold this dispute: no credit was issued, ${agent}'s reputation is unchanged${
+    const who = view.fundedBy === "escrow" ? "The arbiter" : "The platform";
+    const what =
+      view.fundedBy === "escrow"
+        ? `the held payout went to ${agent}'s operator`
+        : "no credit was issued";
+    return `${who} did not uphold this dispute: ${what}, ${agent}'s reputation is unchanged${
       view.rejectionReason !== null ? ", and the reason is below" : ""
     }.`;
+  }
+  if (view.status === "refunded") {
+    const paid = view.amount.final
+      ? formatAmount(view.amount.usdc)
+      : "the refund";
+    return `Done: the arbiter returned ${paid} from escrow to ${voice.who}.`;
   }
   // A promise is never restated as a payment: without the settled figure
   // the sentence says the credit arrived, not how much.

@@ -24,6 +24,8 @@ const LABELS: Record<DisputeStatus, string> = {
   crediting: "Refund in progress",
   credited: "Refunded",
   rejected: "Rejected",
+  resolving: "Decision being recorded",
+  refunded: "Refunded from escrow",
 };
 
 const STATUSES = Object.keys(LABELS) as DisputeStatus[];
@@ -35,7 +37,7 @@ describe("DisputeStatusBadge", () => {
     expect(disputeStatusLabel(status)).toBe(LABELS[status]);
   });
 
-  it("gives all five statuses a different label", () => {
+  it("gives every status a different label", () => {
     const labels = STATUSES.map(disputeStatusLabel);
     expect(new Set(labels).size).toBe(STATUSES.length);
   });

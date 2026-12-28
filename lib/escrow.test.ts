@@ -199,3 +199,41 @@ describe("authorizeAmountMismatch", () => {
     ).toBeNull();
   });
 });
+
+describe("checkEscrowFunds — against the built transaction's fee", () => {
+  // Escrow v3's authorize pays rent: a fee of 0.86 XLM was measured, and a
+  // wallet the 0.1 XLM headroom passed must still be refused before signing.
+  const cap = 30_000_000n;
+  const fee = 8_633_232n;
+  const exact = cap + fee + BASE_RESERVE_STROOPS;
+  const asDecimal = (n: bigint) =>
+    `${n / 10_000_000n}.${(n % 10_000_000n).toString().padStart(7, "0")}`;
+
+  it("passes a wallet holding the cap, the real fee and the reserve", () => {
+    expect(
+      checkEscrowFunds({
+        balance: asDecimal(exact),
+        cap,
+        asset: "native",
+        feeStroops: fee,
+      }),
+    ).toEqual({ kind: "enough" });
+  });
+
+  it("refuses one a stroop short, naming the real fee", () => {
+    const short = checkEscrowFunds({
+      balance: asDecimal(exact - 1n),
+      cap,
+      asset: "native",
+      feeStroops: fee,
+    });
+    expect(short).toEqual({
+      kind: "short",
+      needed: exact,
+      available: exact - 1n,
+      fee,
+    });
+    if (short.kind !== "short") throw new Error("unreachable");
+    expect(insufficientEscrowFunds(short).detail).toContain("0.8633232 XLM");
+  });
+});

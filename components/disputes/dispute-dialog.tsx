@@ -28,13 +28,25 @@ import { Dialog } from "@/components/ui/dialog";
 import { ErrorNote } from "@/components/ui/error-note";
 import { KVRow } from "@/components/ui/kv-row";
 import {
+  NETWORK_LABEL,
+  StellarExpertLink,
+  defaultExplorerNetwork,
+} from "@/components/ui/stellar-link";
+import {
   DisputeRefusal,
   MAX_DISPUTE_REASON_CHARS,
   agentLabel,
   disputeErrorCode,
   formatCreditShare,
+  isV3Settlement,
   raiseDispute,
 } from "@/lib/disputes";
+import {
+  prepareDisputeOnChain,
+  signDisputeOnChain,
+  type PreparedDispute,
+} from "@/lib/dispute-onchain";
+import { formatStroops } from "@/lib/money";
 import { botCheckMessage } from "@/lib/bot-check-message";
 import { rateLimitMessage } from "@/lib/rate-limit-message";
 import type {
@@ -47,6 +59,7 @@ import { inputCls } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 import { useWallet } from "@/lib/wallet";
 import { classifyError } from "@/lib/wallet-errors";
+import { XdrMismatch } from "@/lib/xdr-guard";
 
 import { useFormatAmount } from "./amount-asset";
 import { disputeStatusLabel } from "./dispute-status-badge";
@@ -91,6 +104,14 @@ export type DisputeDialogProps = {
   ) => void;
   /** Called once, with the stored dispute, when the backend accepts it. */
   onSubmitted: (dispute: Dispute) => void;
+  /**
+   * Escrow v3 (S2-31): called once the buyer's own `open_dispute` was sent
+   * for this step — landed, or with its answer lost, when it may have landed
+   * all the same (D-15). The backend records the dispute off the landed
+   * call, so there is no stored dispute to hand over: the page reads the
+   * receipt until the step shows it.
+   */
+  onSentOnChain?: (stepIndex: number) => void;
   /**
    * Where focus goes when this closes and the Dispute button it was opened
    * from is no longer on the page — which is the HAPPY path: raising a
@@ -217,9 +238,20 @@ type Failure = {
  */
 type FormState =
   | { kind: "idle"; notice: string | null }
-  | { kind: "signing"; prompt: "preparing" | "wallet" | "again" }
+  | {
+      kind: "signing";
+      prompt: "preparing" | "wallet" | "again";
+      /** Escrow v3: the checked call the wallet is being asked to sign,
+       *  shown — with its fee — while the prompt is open. */
+      prepared?: PreparedDispute;
+    }
+  /** Escrow v3, and the server cleaned the reason: the call, the words it
+   *  will record and the fee, on their own, before the wallet opens (D-8). */
+  | { kind: "confirm"; prepared: PreparedDispute }
   | { kind: "submitting" }
   | { kind: "done"; dispute: Dispute }
+  /** Escrow v3: the buyer's `open_dispute` landed on Stellar. */
+  | { kind: "opened"; hash: string }
   | { kind: "error"; failure: Failure };
 
 const IDLE: FormState = { kind: "idle", notice: null };
@@ -322,6 +354,28 @@ function refusalFailure(err: unknown, payer: string): Failure {
         "Your wallet returned a signature the platform couldn't read, so nothing was sent. Signing again with it would fail the same way — check that the wallet is up to date, then raise the dispute again.",
         false,
       );
+    // Escrow v3: the hold is no longer held — released, or already decided.
+    case "hold_not_held":
+      return closeOnly(
+        err instanceof DisputeRefusal
+          ? err.message
+          : "This step's payout is no longer held in escrow, so it can't be disputed.",
+        true,
+      );
+    // The run settled on escrow v2, where a dispute is a signed message:
+    // the receipt this dialog was opened from is the thing that is wrong.
+    case "dispute_offchain":
+      return closeOnly(
+        "This run was settled before disputes moved on-chain, so it is disputed with a signed message instead. Close this and open it again from the receipt.",
+        true,
+      );
+    case "escrow_unpinned":
+      return closeOnly(
+        err instanceof DisputeRefusal
+          ? err.message
+          : "This site can't vouch for the escrow this run settled on. Nothing was sent.",
+        false,
+      );
     case "rate_limited":
       return retryable(
         rateLimitMessage(err) ??
@@ -358,23 +412,111 @@ function refusalFailure(err: unknown, payer: string): Failure {
 }
 
 /** The one live line under the form: what is happening right now. */
-function statusLine(state: FormState, walletName: string | null): string {
+function statusLine(
+  state: FormState,
+  walletName: string | null,
+  onChain: boolean,
+): string {
   switch (state.kind) {
     case "idle":
       return state.notice ?? "";
     case "signing":
-      if (state.prompt === "preparing") return "Preparing the message to sign…";
+      if (state.prompt === "preparing") {
+        return onChain
+          ? "Building the dispute transaction and checking it…"
+          : "Preparing the message to sign…";
+      }
       if (state.prompt === "again") {
         return "The first signature expired before it could be used. Waiting for your wallet to sign once more…";
       }
-      return `Waiting for your wallet… Approve the signature in ${walletName ?? "your wallet"}.`;
+      return `Waiting for your wallet… Approve the ${onChain ? "transaction" : "signature"} in ${walletName ?? "your wallet"}.`;
+    case "confirm":
+      return "Checked. Read what you are signing, then sign it in your wallet.";
     case "submitting":
-      return "Signed. Submitting your dispute…";
+      return onChain
+        ? "Signed. Submitting your dispute to Stellar…"
+        : "Signed. Submitting your dispute…";
     case "done":
       return "Your dispute was raised.";
+    case "opened":
+      return "Your dispute was opened on Stellar.";
     case "error":
       return "";
   }
+}
+
+/** Escrow v3's failures that are not a refusal the dialog names: a build
+ *  the browser would not hand the wallet, a wallet's own failure, a submit
+ *  whose answer was lost, and a transaction the network failed. */
+const tamperedFailure = (err: XdrMismatch): Failure =>
+  closeOnly(
+    `The dispute transaction the server built was not the one you asked for (${err.message}), so your wallet was not opened. Nothing was sent.`,
+    false,
+  );
+
+const SIGNED_MISMATCH: Failure = closeOnly(
+  "Your wallet returned a different transaction from the one checked here, so nothing was sent.",
+  false,
+);
+
+/** D-15: the signed call may have landed. Never re-sent from here — the
+ *  page re-reads the receipt when this closes. */
+const SUBMIT_LOST: Failure = closeOnly(
+  "Your signed dispute may have reached the network, but its answer was lost. Don't sign it again: close this and the receipt is read again.",
+  true,
+);
+
+/** What the escrow call is, in the dialog's words (D-8). */
+function OnChainCall({
+  prepared,
+  step,
+}: {
+  prepared: PreparedDispute;
+  step: SettlementStepView;
+}) {
+  return (
+    <dl className="space-y-1.5 font-mono text-xs">
+      <KVRow k="You are signing">
+        open_dispute on escrow{" "}
+        <span title={prepared.escrowContract}>
+          {shortAddress(prepared.escrowContract)}
+        </span>{" "}
+        for step {stepNumber(step)}
+      </KVRow>
+      <KVRow
+        k="Network fee"
+        value={formatStroops(prepared.feeStroops, "native")}
+      />
+    </dl>
+  );
+}
+
+/** The v3 dispute as it stands once the buyer's call landed. */
+function DisputeOpened({
+  hash,
+  step,
+}: {
+  hash: string;
+  step: SettlementStepView;
+}) {
+  return (
+    <div className="space-y-4">
+      <Badge tone="success" dot>
+        dispute opened
+      </Badge>
+      <p className="text-sm leading-relaxed text-text">
+        Step {stepNumber(step)} ({agentLabel(step)}) is disputed on Stellar. Its
+        payout stays in escrow until the arbiter decides, and this receipt shows
+        the outcome.
+      </p>
+      <p className="text-xs text-muted">
+        Transaction{" "}
+        <StellarExpertLink kind="tx" id={hash} className="font-mono text-cyan">
+          {hash.slice(0, 8)}…{hash.slice(-8)}
+        </StellarExpertLink>
+      </p>
+    </div>
+  );
 }
 
 /** The dispute as the backend stored it, shown once the form is done. */
@@ -458,6 +600,8 @@ function fundedByLine(funder: CreditPolicy["funded_by"]): string {
   switch (funder) {
     case "platform":
       return "The platform pays the credit. Nothing is clawed back from the agent.";
+    case "escrow":
+      return "The refund comes out of this step's payout, which stays held in escrow until the dispute is decided.";
     default: {
       const unhandled: never = funder;
       return unhandled;
@@ -469,6 +613,8 @@ function adjudicatedByLine(judge: CreditPolicy["adjudicated_by"]): string {
   switch (judge) {
     case "platform":
       return "The platform reviews the dispute and decides. There is no on-chain arbitration.";
+    case "arbiter":
+      return "An arbiter reviews the dispute and decides the refund's share on Stellar; the escrow contract moves the money.";
     default: {
       const unhandled: never = judge;
       return unhandled;
@@ -482,9 +628,11 @@ function adjudicatedByLine(judge: CreditPolicy["adjudicated_by"]): string {
  */
 function creditTerms(policy: CreditPolicy): string[] {
   const credit =
-    policy.credited_fraction > 0
-      ? `An upheld dispute credits ${formatCreditShare(policy.credited_fraction)} of this step's charge back to the wallet that paid.`
-      : "Under the current terms an upheld dispute credits nothing back.";
+    policy.credited_fraction === null
+      ? `The arbiter can refund up to ${formatCreditShare(policy.max_refund_bps / 10_000)} of this step's payout to the wallet that paid.`
+      : policy.credited_fraction > 0
+        ? `An upheld dispute credits ${formatCreditShare(policy.credited_fraction)} of this step's charge back to the wallet that paid.`
+        : "Under the current terms an upheld dispute credits nothing back.";
   return [
     credit,
     fundedByLine(policy.funded_by),
@@ -524,12 +672,16 @@ function DisputeForm({
   settlement,
   onClose,
   onSubmitted,
+  onSentOnChain,
   returnFocusRef,
   windowOpen,
   offsetMs,
   windowClosesAtMs,
 }: DisputeDialogProps) {
   const wallet = useWallet();
+  // Escrow v3 (S2-31): the buyer signs `open_dispute` in their own wallet,
+  // keyed on the run's own escrow, never the deployment's (D-7).
+  const onChain = settlement !== null && isV3Settlement(settlement);
   const formatAmount = useFormatAmount();
   const shown = open && step !== null && settlement !== null;
   const [reason, setReason] = useState("");
@@ -561,6 +713,7 @@ function DisputeForm({
   const busy = state.kind === "signing" || state.kind === "submitting";
   const finished =
     state.kind === "done" ||
+    state.kind === "opened" ||
     (state.kind === "error" && state.failure.next === "close");
   const canSubmit =
     reason.trim().length > 0 &&
@@ -583,6 +736,7 @@ function DisputeForm({
     if (windowOpen) return;
     setState((current) =>
       current.kind === "idle" ||
+      current.kind === "confirm" ||
       (current.kind === "error" && current.failure.next === "retry")
         ? { kind: "error", failure: closeOnly(WINDOW_CLOSED, true) }
         : current,
@@ -611,6 +765,7 @@ function DisputeForm({
     if (shown) return;
     setState((current) =>
       current.kind === "done" ||
+      current.kind === "opened" ||
       current.kind === "signing" ||
       current.kind === "submitting"
         ? current
@@ -621,6 +776,10 @@ function DisputeForm({
   async function submit() {
     if (!canSubmit || inFlight.current) return;
     if (!step || !settlement || !wallet.address) return;
+    if (onChain) {
+      await submitOnChain(step, settlement, wallet.address);
+      return;
+    }
     inFlight.current = true;
     const payer = wallet.address;
     // What happened inside the wallet, recorded where it happened rather than
@@ -703,9 +862,120 @@ function DisputeForm({
     }
   }
 
+  /** Escrow v3: build and check, then — straight away when nothing was
+   *  cleaned, after the confirm step when something was (OD-S31-F) — sign
+   *  in the wallet and submit. */
+  async function submitOnChain(
+    target: SettlementStepView,
+    run: SettlementView,
+    payer: string,
+  ) {
+    inFlight.current = true;
+    setState({ kind: "signing", prompt: "preparing" });
+    try {
+      const prepared = await prepareDisputeOnChain({
+        settlement: run,
+        step: target,
+        reason,
+        payer,
+        network: defaultExplorerNetwork,
+        offsetMs,
+      });
+      if (prepared.cleaned) {
+        setState({ kind: "confirm", prepared });
+        return;
+      }
+      await signOnChain(prepared, run);
+    } catch (err) {
+      onChainFailure(err, run);
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  async function signOnChain(prepared: PreparedDispute, run: SettlementView) {
+    // The window is judged inside, on the server's clock; this is the
+    // page's own verdict, which can close under a confirm step.
+    if (!windowOpenRef.current) {
+      setState({ kind: "error", failure: closeOnly(WINDOW_CLOSED, true) });
+      return;
+    }
+    setState({ kind: "signing", prompt: "wallet", prepared });
+    const out = await signDisputeOnChain(prepared, {
+      signXdr: (xdr) => wallet.signXdr(xdr),
+      offsetMs,
+      onSigned: () => setState({ kind: "submitting" }),
+    });
+    switch (out.stage) {
+      case "rejected":
+        setState({ kind: "idle", notice: CANCELLED_NOTICE });
+        return;
+      case "sign_error":
+        setState({
+          kind: "error",
+          failure: retryable(`${out.error.detail} Nothing was sent.`),
+        });
+        return;
+      case "submit_error":
+        setState({ kind: "error", failure: SUBMIT_LOST });
+        onSentOnChain?.(prepared.stepIndex);
+        return;
+      case "settled":
+        if (out.outcome.ok) {
+          setState({ kind: "opened", hash: out.outcome.hash });
+          onSentOnChain?.(prepared.stepIndex);
+          return;
+        }
+        setState({
+          kind: "error",
+          failure: out.outcome.code
+            ? refusalFailure(
+                new DisputeRefusal(out.outcome.code, out.outcome.message),
+                run.payer,
+              )
+            : retryable(
+                `${out.outcome.message} Your reason is still here — try again.`,
+              ),
+        });
+    }
+  }
+
+  function onChainFailure(err: unknown, run: SettlementView) {
+    if (err instanceof XdrMismatch) {
+      setState({
+        kind: "error",
+        failure:
+          err.code === "signed_mismatch"
+            ? SIGNED_MISMATCH
+            : tamperedFailure(err),
+      });
+    } else if (disputeErrorCode(err) === "duplicate_dispute") {
+      setState(IDLE);
+      onClose(
+        "duplicate_dispute",
+        err instanceof DisputeRefusal ? err.dispute : null,
+      );
+    } else {
+      setState({ kind: "error", failure: refusalFailure(err, run.payer) });
+    }
+  }
+
+  /** The confirm step's button: sign what was checked. */
+  async function confirmOnChain() {
+    if (state.kind !== "confirm" || !settlement || inFlight.current) return;
+    inFlight.current = true;
+    try {
+      await signOnChain(state.prepared, settlement);
+    } catch (err) {
+      onChainFailure(err, settlement);
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void submit();
+    void (state.kind === "confirm" ? confirmOnChain() : submit());
   }
 
   // Ctrl/Cmd+Enter submits from inside the reason, as in most message boxes;
@@ -723,6 +993,7 @@ function DisputeForm({
     setReason(value);
     if (
       (state.kind === "idle" && state.notice !== null) ||
+      state.kind === "confirm" ||
       (state.kind === "error" && state.failure.next === "retry")
     ) {
       setState(IDLE);
@@ -737,7 +1008,11 @@ function DisputeForm({
     );
   }
 
-  const status = statusLine(state, wallet.walletName);
+  const status = statusLine(state, wallet.walletName, onChain);
+  const shownCall =
+    state.kind === "confirm" || state.kind === "signing"
+      ? (state.prepared ?? null)
+      : null;
   const reasonRefused = state.kind === "error" && state.failure.field;
 
   const footer = (
@@ -768,14 +1043,20 @@ function DisputeForm({
             <Button
               ref={primaryRef}
               type="button"
-              variant={state.kind === "done" ? "primary" : "outline"}
+              variant={
+                state.kind === "done" || state.kind === "opened"
+                  ? "primary"
+                  : "outline"
+              }
               onClick={requestClose}
               className="flex-1 sm:flex-none"
             >
               {/* Not "Close": the ✕ in the header already carries that
                   name, and two buttons with one name tell a screen reader
                   user nothing about which is which. */}
-              {state.kind === "done" ? "Done" : "Back to the receipt"}
+              {state.kind === "done" || state.kind === "opened"
+                ? "Done"
+                : "Back to the receipt"}
             </Button>
           ) : (
             <>
@@ -803,7 +1084,7 @@ function DisputeForm({
                 // What pressing it costs — nothing, and no transaction — is
                 // read with the button, not only in the body above it.
                 aria-describedby={ids.signing}
-                disabled={!canSubmit && !busy}
+                disabled={!canSubmit && !busy && state.kind !== "confirm"}
                 aria-disabled={busy || undefined}
                 className="flex-1 aria-disabled:opacity-50 sm:flex-none"
               >
@@ -812,9 +1093,11 @@ function DisputeForm({
                   ? "Signing…"
                   : state.kind === "submitting"
                     ? "Submitting…"
-                    : state.kind === "error"
-                      ? "Sign and submit again"
-                      : "Sign and submit"}
+                    : state.kind === "confirm"
+                      ? "Sign in wallet"
+                      : state.kind === "error"
+                        ? "Sign and submit again"
+                        : "Sign and submit"}
               </Button>
             </>
           )}
@@ -838,7 +1121,11 @@ function DisputeForm({
       description={
         state.kind === "done"
           ? "Your dispute is on record. The platform reviews it next."
-          : "Ask the platform to credit part of what this step cost."
+          : state.kind === "opened"
+            ? "Your dispute is on Stellar. The arbiter reviews it next."
+            : onChain
+              ? "Ask the arbiter to refund this step's payout from escrow."
+              : "Ask the platform to credit part of what this step cost."
       }
       footer={footer}
     >
@@ -846,6 +1133,8 @@ function DisputeForm({
         settlement &&
         (state.kind === "done" ? (
           <DisputeRaised dispute={state.dispute} step={step} />
+        ) : state.kind === "opened" ? (
+          <DisputeOpened hash={state.hash} step={step} />
         ) : (
           <form
             id={ids.form}
@@ -973,14 +1262,51 @@ function DisputeForm({
             </section>
 
             <div className="space-y-2 border border-cyan/30 bg-cyan/5 px-3 py-2.5 text-xs leading-relaxed text-text">
-              <p id={ids.signing}>
-                Submitting asks the wallet that paid,{" "}
-                <span className="font-mono text-cyan" title={settlement.payer}>
-                  {shortAddress(settlement.payer)}
-                </span>
-                , to sign a message. Signing costs nothing, and no transaction
-                is sent.
-              </p>
+              {onChain ? (
+                <p id={ids.signing}>
+                  Submitting asks the wallet that paid,{" "}
+                  <span
+                    className="font-mono text-cyan"
+                    title={settlement.payer}
+                  >
+                    {shortAddress(settlement.payer)}
+                  </span>
+                  , to sign a transaction that opens this dispute on Stellar. It
+                  is checked here before your wallet opens, and its small
+                  network fee is paid from your wallet.
+                </p>
+              ) : (
+                <p id={ids.signing}>
+                  Submitting asks the wallet that paid,{" "}
+                  <span
+                    className="font-mono text-cyan"
+                    title={settlement.payer}
+                  >
+                    {shortAddress(settlement.payer)}
+                  </span>
+                  , to sign a message. Signing costs nothing, and no transaction
+                  is sent.
+                </p>
+              )}
+              {/* Only Freighter reports its network (D-10); a wrong-network
+                  signature fails safe on submit, but the buyer is told. */}
+              {onChain &&
+                wallet.address !== null &&
+                wallet.walletName !== "Freighter" && (
+                  <p>Make sure your wallet is on {NETWORK_LABEL}.</p>
+                )}
+              {shownCall && <OnChainCall prepared={shownCall} step={step} />}
+              {state.kind === "confirm" && (
+                <div className="space-y-1.5">
+                  <p>
+                    The platform tidied your reason. These are the exact words
+                    it will record, and the words your signature commits to:
+                  </p>
+                  <blockquote className="break-words border-l-2 border-violet/60 bg-bg/40 px-3 py-2 text-sm text-text">
+                    {state.prepared.reason}
+                  </blockquote>
+                </div>
+              )}
               {!wallet.address && (
                 <p className="text-magenta">
                   No wallet is connected. Close this, connect that wallet, then

@@ -1,5 +1,5 @@
 /**
- * The escrow v2 authorizations this browser session signed, by the task they
+ * The escrow v2 and v3 authorizations this browser session signed, by the task they
  * paid for — so a receipt whose settlement failed can offer the buyer the
  * reclaim that needs the authorization id.
  *
@@ -12,7 +12,8 @@
  */
 
 export type HeldAuthorization = {
-  /** The 16-byte authorization id, as 32 hex characters. */
+  /** The authorization id: 16 bytes on escrow v2 (32 hex characters), 32 on
+   *  escrow v3 (64). The backend routes a reclaim by its width. */
   authIdHex: string;
   /** The wallet that signed it — the only one `reclaim` accepts. */
   payer: string;
@@ -30,7 +31,7 @@ function isHeld(v: unknown): v is HeldAuthorization {
   const h = v as Record<string, unknown>;
   return (
     typeof h.authIdHex === "string" &&
-    /^[0-9a-f]{32}$/.test(h.authIdHex) &&
+    /^(?:[0-9a-f]{32}|[0-9a-f]{64})$/.test(h.authIdHex) &&
     typeof h.payer === "string" &&
     (h.expiresAt === null ||
       (typeof h.expiresAt === "number" && Number.isFinite(h.expiresAt)))

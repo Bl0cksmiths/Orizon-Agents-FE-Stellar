@@ -51,13 +51,20 @@ import {
 import {
   disputeView,
   getTaskDisputes,
+  isV3Settlement,
   ratingStillComing,
   receiptAwaitsChain,
   receiptStillMoving,
   serverClockOffsetMs,
+  v3HoldId,
 } from "./disputes";
 import { storeOutage, type StoreOutage } from "./store-outage";
-import type { Dispute, DisputePanelView, TaskDisputes } from "./types";
+import type {
+  Dispute,
+  DisputePanelView,
+  SettlementStepView,
+  TaskDisputes,
+} from "./types";
 import { toMessage } from "./use-async-action";
 import { useOutageRetry } from "./use-outage-retry";
 import { useWallet } from "./wallet";
@@ -123,6 +130,16 @@ export const PENDING_WAIT_MS = 15 * 60_000;
  * watch; after that the receipt says it stopped checking and how to look.
  */
 export const DECISION_WAIT_MS = 30 * 60_000;
+
+/** The backend's release sweeper runs this long after a hold falls due
+ *  (S2-30); a read before then would find the hold still held. */
+export const RELEASE_SWEEP_GRACE_MS = 15_000;
+/** How far ahead of an escrow v3 release the panel arms its one read for
+ *  it (D-12): any further out, a buyer who stays will tick into it. */
+export const RELEASE_LOOKAHEAD_MS = 10 * 60_000;
+/** That one read lands this long after the sweeper's grace, so the release
+ *  it went looking for has had time to confirm. */
+const RELEASE_SETTLE_MS = 30_000;
 
 /** Cadence while the settlement a sealed run should have has not appeared. */
 export const SETTLEMENT_POLL_MS = 3_000;
@@ -192,7 +209,84 @@ export function pendingKey(res: TaskDisputes): string {
   // A seal the backend is still confirming: the run went final before it
   // (for up to ~2 minutes), and its outcome lands on this receipt.
   if (res.seal === "pending") keys.push("seal:pending");
+  for (const hold of movingHolds(res)) keys.push(`hold:${hold.key}`);
   return keys.sort().join(",");
+}
+
+/** An escrow v3 step whose hold can move with no dispute on record to say
+ *  so: a release that has fallen due, or a dispute opened on chain that the
+ *  backend has not recorded yet. */
+type MovingHold = { key: string; awaits: "release" | "decision" };
+
+/** The server's clock at the read, epoch ms; null where it was not sent. */
+const readAtMs = (res: TaskDisputes): number | null =>
+  typeof res.now === "number" ? res.now * 1_000 : null;
+
+/** This job's v3 steps with a hold, each with whether a dispute of this job
+ *  is on record for it — a recorded one is followed through its dispute. */
+function v3Holds(
+  res: TaskDisputes,
+): { step: SettlementStepView; recorded: boolean }[] {
+  const settlement = res.settlement;
+  if (!settlement || !isV3Settlement(settlement)) return [];
+  const recorded = new Set(jobDisputes(res).map((d) => d.step_index));
+  return settlement.steps
+    .filter((step) => v3HoldId(step) !== null)
+    .map((step) => ({ step, recorded: recorded.has(step.step_index) }));
+}
+
+function movingHolds(res: TaskDisputes): MovingHold[] {
+  const now = readAtMs(res);
+  const moving: MovingHold[] = [];
+  for (const { step, recorded } of v3Holds(res)) {
+    if (recorded) continue;
+    const i = step.step_index;
+    if (step.hold_state === "disputed") {
+      moving.push({ key: `${i}:disputed`, awaits: "decision" });
+    } else if (
+      step.hold_state === "held" &&
+      typeof step.release_after === "number" &&
+      now !== null &&
+      now >= step.release_after * 1_000
+    ) {
+      moving.push({ key: `${i}:due`, awaits: "release" });
+    }
+  }
+  return moving;
+}
+
+/**
+ * The cadence escrow v3's holds ask for (D-12), from the read's own server
+ * clock: the in-flight ladder while a release is due, the decision cadence
+ * for a dispute on chain the record has not caught up with, and — for a hold
+ * still held but due within `RELEASE_LOOKAHEAD_MS` — ONE read, timed for
+ * just after the sweeper should have released it. A quiet hold a day out is
+ * never polled; the countdown ticks on the clock, not on reads.
+ */
+function holdsPollMs(res: TaskDisputes, waitedMs: number): number | null {
+  let ms: number | null = null;
+  const earliest = (next: number) => {
+    ms = ms === null ? next : Math.min(ms, next);
+  };
+  for (const hold of movingHolds(res)) {
+    if (hold.awaits === "release") {
+      if (waitedMs < PENDING_FAST_WAIT_MS) return CREDIT_POLL_MS;
+      if (waitedMs < PENDING_WAIT_MS) earliest(ADJUDICATION_POLL_MS);
+    } else if (waitedMs < DECISION_WAIT_MS) {
+      earliest(ADJUDICATION_POLL_MS);
+    }
+  }
+  const now = readAtMs(res);
+  if (now === null) return ms;
+  for (const { step, recorded } of v3Holds(res)) {
+    if (recorded || step.hold_state !== "held") continue;
+    if (typeof step.release_after !== "number") continue;
+    const untilMs = step.release_after * 1_000 - now;
+    if (untilMs > 0 && untilMs <= RELEASE_LOOKAHEAD_MS) {
+      earliest(untilMs + RELEASE_SWEEP_GRACE_MS + RELEASE_SETTLE_MS);
+    }
+  }
+  return ms;
 }
 
 /**
@@ -211,6 +305,9 @@ export function pendingKey(res: TaskDisputes): string {
  *   `ADJUDICATION_POLL_MS` until `PENDING_WAIT_MS`.
  * - waiting on a decision (`open`): `ADJUDICATION_POLL_MS` until
  *   `DECISION_WAIT_MS`.
+ * - an escrow v3 hold (`holdsPollMs`): a release that is due on the first
+ *   ladder, a dispute on chain not yet on record on the second, and one
+ *   read just after a release within `RELEASE_LOOKAHEAD_MS`.
  *
  * Nothing in either is sure to come — `upheld` and `credited` without a
  * transfer wait on an operator, and one that must reconcile by hand can take
@@ -255,7 +352,43 @@ export function disputePollMs(state: DisputePollState | null): number | null {
     if (!state.doneAtRequest) return null;
     return state.awaitedMs < SETTLEMENT_WAIT_MS ? SETTLEMENT_POLL_MS : ms;
   }
-  return disputesPollMs(res, waitedMs) ?? ms;
+  return earliestOf(
+    disputesPollMs(res, waitedMs),
+    holdsPollMs(res, waitedMs),
+    ms,
+  );
+}
+
+/**
+ * The cadence while a dispute the buyer sent on chain has not reached the
+ * receipt (D-15): the in-flight ladder — `CREDIT_POLL_MS` for
+ * `PENDING_FAST_WAIT_MS`, then `ADJUDICATION_POLL_MS` until
+ * `PENDING_WAIT_MS` — from the moment it was sent. A submit whose answer was
+ * lost may have landed, and one that landed is recorded by the backend's
+ * hook, sweeper or ingester a little later; either way nothing the buyer does
+ * would read again when it does.
+ */
+export function sentDisputePollMs(waitedMs: number): number | null {
+  if (waitedMs < PENDING_FAST_WAIT_MS) return CREDIT_POLL_MS;
+  if (waitedMs < PENDING_WAIT_MS) return ADJUDICATION_POLL_MS;
+  return null;
+}
+
+/** Whether the receipt has yet to show a dispute sent on chain for this
+ *  step: its hold still reads `held`, and no dispute of this job is on it. */
+export function sentDisputeUnseen(
+  res: TaskDisputes,
+  stepIndex: number,
+): boolean {
+  const step = res.settlement?.steps.find((s) => s.step_index === stepIndex);
+  if (!step || step.hold_state !== "held") return false;
+  return !jobDisputes(res).some((d) => d.step_index === stepIndex);
+}
+
+/** The soonest of the cadences asked for; null when none asks. */
+function earliestOf(...cadences: (number | null)[]): number | null {
+  const asked = cadences.filter((c): c is number => c !== null);
+  return asked.length === 0 ? null : Math.min(...asked);
 }
 
 /**
@@ -394,6 +527,12 @@ export type UseDisputePanelResult = {
   offsetMs: number;
   /** Fold a dispute the server returned into the view, without a read. */
   adopt: (dispute: Dispute) => void;
+  /**
+   * Escrow v3: the buyer sent `open_dispute` for this step — landed, or
+   * with its answer lost. The receipt is read on the in-flight ladder until
+   * it shows the dispute (`sentDisputePollMs`).
+   */
+  expectSentDispute: (stepIndex: number) => void;
 };
 
 /**
@@ -667,6 +806,16 @@ export function useDisputePanel(
     void load(target, doneRef.current);
   }, [target, address, state, load]);
 
+  const [sent, setSent] = useState<{
+    taskId: string;
+    stepIndex: number;
+    sinceMs: number;
+  } | null>(null);
+  const expectSentDispute = useCallback((stepIndex: number): void => {
+    const taskId = targetRef.current;
+    if (taskId !== null) setSent({ taskId, stepIndex, sinceMs: Date.now() });
+  }, []);
+
   const adopt = useCallback((dispute: Dispute): void => {
     const id = targetRef.current;
     if (id === null || dispute.task_id !== id) return;
@@ -721,15 +870,25 @@ export function useDisputePanel(
     movedAtMs === null ? null : Math.max(movedAtMs, attendedAtMs);
   const pendingAwaitedMs =
     pendingSinceMs === null ? 0 : Math.max(0, clockMs - pendingSinceMs);
-  const pollMs = disputePollMs(
-    snapshot === null
-      ? null
-      : {
-          res: snapshot.res,
-          doneAtRequest: snapshot.doneAtRequest,
-          awaitedMs,
-          pendingAwaitedMs,
-        },
+  const sentWaitMs =
+    sent !== null &&
+    sent.taskId === target &&
+    snapshot !== null &&
+    sentDisputeUnseen(snapshot.res, sent.stepIndex)
+      ? Math.max(0, clockMs - sent.sinceMs)
+      : null;
+  const pollMs = earliestOf(
+    disputePollMs(
+      snapshot === null
+        ? null
+        : {
+            res: snapshot.res,
+            doneAtRequest: snapshot.doneAtRequest,
+            awaitedMs,
+            pendingAwaitedMs,
+          },
+    ),
+    sentWaitMs === null ? null : sentDisputePollMs(sentWaitMs),
   );
   // The very condition that ends the poll, so a receipt says it stopped
   // reading exactly when it did: something is still moving, and nothing
@@ -906,5 +1065,6 @@ export function useDisputePanel(
     refresh,
     offsetMs: snapshot?.offsetMs ?? 0,
     adopt,
+    expectSentDispute,
   };
 }

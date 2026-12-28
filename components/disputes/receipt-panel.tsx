@@ -22,7 +22,7 @@ import { KVRow } from "@/components/ui/kv-row";
 import { formatAge } from "@/components/ui/stale-badge";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StellarExpertLink } from "@/components/ui/stellar-link";
-import { agentLabel, formatCreditShare } from "@/lib/disputes";
+import { agentLabel, formatCreditShare, holdView } from "@/lib/disputes";
 import { useFormatAmount } from "./amount-asset";
 import {
   V1_CANNOT_SETTLE,
@@ -44,7 +44,6 @@ import type {
 
 import type { ReasonUnlockStatus } from "@/lib/use-reason-unlock";
 
-import { DisputeReceipt } from "./dispute-receipt";
 import { ReasonUnlock } from "./reason-unlock";
 import { WindowState, formatLocalTime } from "./window-state";
 
@@ -54,6 +53,17 @@ type SettledView = Extract<DisputePanelView, { kind: "settled" }>;
 // it, and the trace route sits at its first-load budget.
 const ReconciliationTable = dynamic(
   () => import("./reconciliation").then((m) => m.ReconciliationTable),
+  { ssr: false },
+);
+
+// Their own chunks too, for the same budget: a dispute's receipt is drawn
+// only on a disputed step, and a hold's line only on an escrow v3 run.
+const DisputeReceipt = dynamic(
+  () => import("./dispute-receipt").then((m) => m.DisputeReceipt),
+  { ssr: false },
+);
+const HoldStateLine = dynamic(
+  () => import("./hold-state").then((m) => m.HoldStateLine),
   { ssr: false },
 );
 
@@ -525,7 +535,11 @@ function SettledReceipt({
             <SealStatus seal={view.seal} kind={view.sealKind} />
           )}
 
-          <WindowState window={view.window} settledAtMs={view.settledAtMs} />
+          <WindowState
+            window={view.window}
+            settledAtMs={view.settledAtMs}
+            holds={view.escrowVersion === 3}
+          />
 
           {promptToConnect && <ConnectPrompt onConnect={onConnect} />}
 
@@ -556,6 +570,7 @@ function SettledReceipt({
                     step={step}
                     state={state}
                     payout={payout}
+                    holds={view.escrowVersion === 3}
                     viewer={view.viewer}
                     nowMs={nowMs}
                     onDispute={onDispute}
@@ -598,10 +613,13 @@ function ConnectPrompt({ onConnect }: { onConnect: () => void }) {
 // cannot reach the buyer without someone writing down what it means for them.
 const FUNDED_BY: Record<CreditPolicy["funded_by"], string> = {
   platform: "paid by the platform and never clawed back from the agent",
+  escrow: "returned out of the step's payout held in escrow",
 };
 const ADJUDICATED_BY: Record<CreditPolicy["adjudicated_by"], string> = {
   platform:
     "The platform decides each dispute; there is no on-chain arbitration.",
+  arbiter:
+    "An arbiter decides each dispute on Stellar, and the escrow contract moves the money.",
 };
 
 /**
@@ -620,10 +638,18 @@ function CreditTerms({ policy }: { policy: CreditPolicy }) {
       <span className="font-mono text-[10px] uppercase tracking-widest text-cyan">
         terms ·{" "}
       </span>
-      {/* A policy that credits nothing is stated as nothing — the form says
-          it the same way — never as "0%" of a charge, which reads as a
-          figure still owed. */}
-      {policy.credited_fraction > 0 ? (
+      {/* Escrow v3 has no fixed share: the payout is still held, and the
+          arbiter decides how much of it comes back, up to the cap. A policy
+          that credits nothing is stated as nothing — the form says it the
+          same way — never as "0%" of a charge, which reads as a figure
+          still owed. */}
+      {policy.credited_fraction === null ? (
+        <>
+          A disputed step&apos;s payout stays in escrow until the arbiter
+          decides; up to {formatCreditShare(policy.max_refund_bps / 10_000)} of
+          it can come back to you, {FUNDED_BY[policy.funded_by]}.
+        </>
+      ) : policy.credited_fraction > 0 ? (
         <>
           An upheld dispute credits{" "}
           {formatCreditShare(policy.credited_fraction)} of that step&apos;s
@@ -654,6 +680,7 @@ function StepItem({
   step,
   state,
   payout,
+  holds,
   viewer,
   nowMs,
   onDispute,
@@ -662,6 +689,9 @@ function StepItem({
   state: StepDisputeState;
   /** Escrow v2's word on this step's payout; absent on a v1 receipt. */
   payout?: StepPayout;
+  /** The run settled on escrow v3: each step's payout sits in its own hold,
+   *  and its line says where the hold stands in place of v2's payout. */
+  holds: boolean;
   viewer: DisputeViewer;
   /** The receipt's clock, on the server's time where the view carries it. */
   nowMs: number;
@@ -707,7 +737,20 @@ function StepItem({
                   : "yes"
             }
           />
-          {payout && <StepPayoutLine step={step} payout={payout} />}
+          {holds ? (
+            <HoldStateLine
+              hold={holdView(
+                step,
+                state.kind === "disputed" ? state.dispute : undefined,
+                nowMs,
+                viewer,
+              )}
+              viewer={viewer}
+              stepNumber={n}
+            />
+          ) : (
+            payout && <StepPayoutLine step={step} payout={payout} />
+          )}
           <StepAction step={step} state={state} onDispute={onDispute} />
         </div>
       </div>

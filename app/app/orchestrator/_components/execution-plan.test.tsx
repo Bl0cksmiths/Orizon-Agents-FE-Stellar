@@ -76,7 +76,24 @@ vi.mock("@/lib/escrow-address", async (importOriginal) => ({
   pinnedEscrowId: () => escrowPin.value,
 }));
 
+// The decode-before-sign guard has its own suite over real transactions
+// (lib/authorize-guard.test.ts); here the card's fixtures are opaque XDR, so
+// the guard answers what each test needs — by default, that this build pins
+// nothing to check against, which leaves the card's own behaviour in view.
+const { guard } = vi.hoisted(() => ({
+  guard: { check: vi.fn(), same: vi.fn() },
+}));
+vi.mock("@/lib/authorize-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/authorize-guard")>()),
+  checkAuthorizeBuild: guard.check,
+}));
+vi.mock("@/lib/xdr-guard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/xdr-guard")>()),
+  assertSameTransaction: guard.same,
+}));
+
 import { formatLocalTime } from "@/lib/local-time";
+import { XdrMismatch } from "@/lib/xdr-guard";
 import { AUTHORIZE_TTL_SECONDS } from "@/lib/escrow";
 import { ExecutionPlan } from "./execution-plan";
 import {
@@ -173,6 +190,8 @@ beforeEach(() => {
   // Comfortably funded unless a test says otherwise: the escrow pre-check
   // has its own tests below.
   wallet.xlmBalance = "10000.0000000";
+  guard.check.mockResolvedValue(null);
+  guard.same.mockResolvedValue(undefined);
 });
 
 /** A buyer who has not connected a wallet: the pay panel offers Connect
@@ -1960,5 +1979,171 @@ describe("ExecutionPlan · why each agent was chosen", () => {
     expect(rows[2].contains(buttons[1])).toBe(true);
     fireEvent.click(buttons[1]);
     expect(rows[2].textContent).toContain("“wires the state”");
+  });
+});
+
+describe("ExecutionPlan · the payment checked before the wallet opens", () => {
+  const V3_ID = "ab".repeat(32);
+  /** A build the guard vouched for, on v3, with its derived id. */
+  const checkedV3 = (feeStroops = 8_633_232n) => ({
+    checked: { feeStroops, hashHex: "cd".repeat(32), bytesArgs: new Map() },
+    escrowVersion: 3,
+    escrowContract: `C${"A".repeat(55)}`,
+    expectedAuthIdHex: V3_ID,
+  });
+
+  beforeEach(() => {
+    onEscrowV2();
+    api.buildAuthorize.mockResolvedValue({
+      xdr: "AAAA",
+      expires_at: EXPIRES_AT,
+      escrow_version: 3,
+      auth_id_hex: V3_ID,
+    });
+    wallet.signXdr.mockResolvedValue("signed-xdr");
+    api.execute.mockResolvedValue({ task_id: "task_v3" });
+  });
+
+  async function pay() {
+    const view = render(<ExecutionPlan plan={plan()} />);
+    await screen.findAllByText(/XLM/);
+    fireEvent.click(authorizeButton());
+    return view;
+  }
+
+  it("holds the build to the plan's label, cap and ttl", async () => {
+    guard.check.mockReturnValue(new Promise(() => {}));
+    await pay();
+    await waitFor(() => expect(guard.check).toHaveBeenCalledTimes(1));
+    const [, request, network] = guard.check.mock.calls[0];
+    expect(request).toEqual({
+      payer: PAYER,
+      label: "plan_unit",
+      cap: 1_230_000n,
+      ttlSeconds: AUTHORIZE_TTL_SECONDS,
+    });
+    expect(network).toBe("testnet");
+  });
+
+  it("never asks the wallet to sign a build the guard refuses", async () => {
+    guard.check.mockRejectedValue(
+      new XdrMismatch(
+        "wrong_contract",
+        "The transaction targets a different contract.",
+      ),
+    );
+    const { container } = await pay();
+    await screen.findByText(/This payment was not what you asked for/);
+    expect(container.textContent).toContain(
+      "Your wallet was not asked to sign it",
+    );
+    expect(wallet.signXdr).not.toHaveBeenCalled();
+    expect(api.submitSigned).not.toHaveBeenCalled();
+  });
+
+  it("shows the decoded network fee", async () => {
+    guard.check.mockResolvedValue(checkedV3());
+    wallet.signXdr.mockReturnValue(new Promise(() => {}));
+    const { container } = await pay();
+    await waitFor(() =>
+      expect(container.textContent).toContain(
+        "Network fee for this authorization: 0.8633232 XLM",
+      ),
+    );
+  });
+
+  it("refuses a wallet short of the cap plus the REAL fee, before signing", async () => {
+    // 0.123 cap + 1 reserve + 0.1 headroom passes the pre-check; the built
+    // v3 fee of 0.8633232 XLM does not fit.
+    wallet.xlmBalance = "1.5000000";
+    guard.check.mockResolvedValue(checkedV3());
+    const { container } = await pay();
+    await screen.findByText(/Not enough XLM to fund this authorization/);
+    expect(container.textContent).toContain("0.8633232 XLM");
+    expect(wallet.signXdr).not.toHaveBeenCalled();
+  });
+
+  it("submits nothing when the wallet signed another transaction", async () => {
+    guard.check.mockResolvedValue(checkedV3(100_000n));
+    guard.same.mockRejectedValue(
+      new XdrMismatch("signed_mismatch", "The wallet signed a different one."),
+    );
+    const { container } = await pay();
+    await screen.findByText(/This payment was not what you asked for/);
+    expect(container.textContent).toContain("It was not submitted");
+    expect(guard.same).toHaveBeenCalledWith("signed-xdr", "cd".repeat(32));
+    expect(api.submitSigned).not.toHaveBeenCalled();
+  });
+
+  it("runs the plan with the 32-byte id the chain returned when it is the derived one", async () => {
+    guard.check.mockResolvedValue(checkedV3(100_000n));
+    api.submitSigned.mockResolvedValue({
+      status: "SUCCESS",
+      hash: "a1b2c3",
+      return_value: V3_ID.toUpperCase(),
+    });
+    await pay();
+    await waitFor(() => expect(api.execute).toHaveBeenCalledTimes(1));
+    expect(api.execute.mock.calls[0][1]).toEqual({
+      auth_id_hex: V3_ID,
+      payer: PAYER,
+    });
+  });
+
+  it("refuses to run a v3 authorization whose id is not the derived one", async () => {
+    guard.check.mockResolvedValue(checkedV3(100_000n));
+    api.submitSigned.mockResolvedValue({
+      status: "SUCCESS",
+      hash: "a1b2c3",
+      return_value: "ef".repeat(32),
+    });
+    const { container } = await pay();
+    await waitFor(() =>
+      expect(container.textContent).toContain("authorization id mismatch"),
+    );
+    expect(api.execute).not.toHaveBeenCalled();
+  });
+
+  it("still reads a v2 16-byte id from a base64 return", async () => {
+    guard.check.mockResolvedValue(null);
+    api.buildAuthorize.mockResolvedValue({ xdr: "AAAA", expires_at: 1 });
+    api.submitSigned.mockResolvedValue({
+      status: "SUCCESS",
+      hash: "a1b2c3",
+      return_value: btoa(String.fromCharCode(...Array(16).fill(1))),
+    });
+    await pay();
+    await waitFor(() => expect(api.execute).toHaveBeenCalledTimes(1));
+    expect(api.execute.mock.calls[0][1].auth_id_hex).toBe("01".repeat(16));
+  });
+});
+
+describe("ExecutionPlan · new runs held back on escrow v3", () => {
+  it("says each step's share is held 24 hours once new runs go to the pinned v3", async () => {
+    escrowPin.value = V2_ESCROW_ID;
+    api.getStellarNetwork.mockResolvedValue({
+      ...TESTNET,
+      escrow_version_for_new_runs: 3,
+      contracts: {
+        payment_escrow: V2_ESCROW_ID,
+        payment_escrow_v3_xlm:
+          "CDLGVMX3U3VPZOWYVPVGBIRYNRETV5W7J5WVXL2BDZSNXQAAVEHHB2NY",
+      },
+    });
+    const { container } = render(<ExecutionPlan plan={plan()} />);
+    await waitFor(() =>
+      expect(container.textContent).toContain("held for 24 hours"),
+    );
+  });
+
+  it("keeps v2's sentence before the flip", async () => {
+    onEscrowV2();
+    const { container } = render(<ExecutionPlan plan={plan()} />);
+    await waitFor(() =>
+      expect(container.textContent).toContain(
+        "Delivered steps are paid from it",
+      ),
+    );
+    expect(container.textContent).not.toContain("held for 24 hours");
   });
 });

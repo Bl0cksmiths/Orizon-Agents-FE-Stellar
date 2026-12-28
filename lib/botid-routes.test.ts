@@ -15,6 +15,7 @@ describe("isBotIdProtected", () => {
     "/api/orchestrator/execute",
     "/api/stellar/build/authorize",
     "/api/stellar/build/reclaim",
+    "/api/stellar/build/open-dispute",
     "/api/stellar/build/register-agent",
     "/api/stellar/build/update-price",
     "/api/stellar/build/set-active",

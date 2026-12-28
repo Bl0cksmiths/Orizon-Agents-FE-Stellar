@@ -60,10 +60,13 @@ export const AUTHORIZE_TTL_SECONDS = 1800;
 export const BASE_RESERVE_STROOPS = 10_000_000n;
 
 /**
- * Room left for the authorize transaction's own fee. A Soroban invoke that
- * moves one token balance costs a few hundredths of an XLM in inclusion and
- * resource fees on testnet; a tenth leaves margin without refusing a wallet
- * that can plainly pay.
+ * Room left for the authorize transaction's own fee BEFORE it is built, when
+ * the fee is not known yet. Escrow v2's authorize costs a few hundredths of
+ * an XLM; escrow v3's pays TTL rent on its fresh entries and was measured at
+ * 0.13–0.86 XLM on testnet (OD-S31-A). A tenth is the floor that refuses no
+ * wallet able to pay v2 — so once the build is in hand the funds are checked
+ * again against its REAL fee (`checkEscrowFunds`' `feeStroops`), before the
+ * buyer is asked to sign anything.
  */
 export const AUTHORIZE_FEE_HEADROOM_STROOPS = 1_000_000n;
 
@@ -80,7 +83,14 @@ export const AUTHORIZE_FEE_HEADROOM_STROOPS = 1_000_000n;
  */
 export type EscrowFunds =
   | { kind: "enough" }
-  | { kind: "short"; needed: bigint; available: bigint }
+  | {
+      kind: "short";
+      needed: bigint;
+      available: bigint;
+      /** The built transaction's fee the shortfall was judged with; absent
+       *  before the build, when the headroom stood in for it. */
+      fee?: bigint;
+    }
   | { kind: "unknown" }
   | { kind: "not_native" };
 
@@ -91,8 +101,12 @@ export function checkEscrowFunds(input: {
   cap: bigint;
   /** What the escrow's SAC wraps, from GET /stellar/network; null until read. */
   asset: string | null | undefined;
+  /** The built transaction's own fee, in stroops, once it is known; the
+   *  headroom stands in for it before the build. */
+  feeStroops?: bigint;
 }): EscrowFunds {
   const { balance, cap, asset } = input;
+  const fee = input.feeStroops ?? AUTHORIZE_FEE_HEADROOM_STROOPS;
   // The unit is not known until the network read lands: say nothing rather
   // than compare a USDC cap against an XLM balance.
   if (!asset || !assetLabel(asset)) return { kind: "unknown" };
@@ -102,10 +116,15 @@ export function checkEscrowFunds(input: {
   // in stroops, so 0.1 + 0.2 cannot refuse a wallet holding 0.3.
   const available = decimalToStroops(balance.trim());
   if (available === null) return { kind: "unknown" };
-  const needed = cap + AUTHORIZE_FEE_HEADROOM_STROOPS + BASE_RESERVE_STROOPS;
+  const needed = cap + fee + BASE_RESERVE_STROOPS;
   return available >= needed
     ? { kind: "enough" }
-    : { kind: "short", needed, available };
+    : {
+        kind: "short",
+        needed,
+        available,
+        ...(input.feeStroops === undefined ? {} : { fee }),
+      };
 }
 
 // ── saying so ────────────────────────────────────────────────────
@@ -133,7 +152,7 @@ export function insufficientEscrowFunds(
     detail:
       `Authorizing moves the plan's maximum into escrow as soon as you sign, ` +
       `so the wallet needs at least ${xlm(funds.needed)}: the maximum, about ` +
-      `${xlm(AUTHORIZE_FEE_HEADROOM_STROOPS)} for the network fee, and the ` +
+      `${xlm(funds.fee ?? AUTHORIZE_FEE_HEADROOM_STROOPS)} for the network fee, and the ` +
       `${xlm(BASE_RESERVE_STROOPS)} every account must keep. It holds ` +
       `${xlm(funds.available)}. Nothing was signed or moved. ${TOP_UP}`,
     raw: `escrow pre-check: needed ${funds.needed} stroops, available ${funds.available} stroops`,
@@ -148,8 +167,9 @@ export function insufficientEscrowFunds(
  * than in the escrow: the SAC's `BalanceError` is contract error #10, worded
  * "balance is not sufficient to spend", and native XLM that would dip below
  * the reserve is refused as "resulting balance is not within the allowed
- * range". The escrow's own codes (1–9, 101, 102) have no #10, so the code is
- * unambiguous inside an authorize. The backend's diagnostic summary prints
+ * range". The escrow's own codes have no #10 that `authorize` can raise —
+ * v2's are 1–9, 101, 102, and v3's #10 (`BadPayouts`) comes only from
+ * `settle` — so the code is unambiguous inside an authorize. The backend's diagnostic summary prints
  * that error as the Python SDK's XDR repr (`SCError [type=0,
  * contract_code=<Uint32 [uint32=10]>]`, type 0 being SCE_CONTRACT), so both
  * spellings are matched. A wallet that cannot pay the FEE is refused earlier,

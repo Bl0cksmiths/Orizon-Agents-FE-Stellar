@@ -37,11 +37,14 @@ import {
   DECISION_WAIT_MS,
   PENDING_FAST_WAIT_MS,
   PENDING_WAIT_MS,
+  RELEASE_SWEEP_GRACE_MS,
   SETTLEMENT_POLL_MS,
   SETTLEMENT_WAIT_MS,
   disputePollMs,
   disputeTickMs,
   pendingKey,
+  sentDisputePollMs,
+  sentDisputeUnseen,
   useDisputePanel,
 } from "./use-dispute-panel";
 import { OUTAGE_MAX_RETRIES, OUTAGE_RETRY_BASE_MS } from "./use-outage-retry";
@@ -2815,5 +2818,124 @@ describe("useDisputePanel — an outage of the dispute records", () => {
       expect(fetchDisputes).toHaveBeenCalledTimes(1);
       unmount();
     }
+  });
+});
+
+describe("disputePollMs — escrow v3 holds (D-12)", () => {
+  const HOLD = "ab".repeat(32);
+  /** A v3 receipt whose steps' holds release `releaseInMs` after the read,
+   *  with `over` applied to step 0. */
+  const v3 = (
+    releaseInMs: number,
+    over: Partial<SettlementView["steps"][number]> = {},
+    disputes: Dispute[] = [],
+  ): TaskDisputes => {
+    const res = answer(releaseInMs, { disputes });
+    const s = res.settlement as SettlementView;
+    const releaseAfter = (T0 + releaseInMs) / 1_000;
+    return {
+      ...res,
+      settlement: {
+        ...s,
+        escrow_version: 3,
+        steps: s.steps.map((st, i) => ({
+          ...st,
+          hold_id_hex: `${HOLD.slice(0, 62)}0${i}`,
+          hold_state: "held",
+          release_after: releaseAfter,
+          ...(i === 0 ? over : {}),
+        })),
+      },
+    };
+  };
+  const pollFor = (res: TaskDisputes, pendingAwaitedMs = 0) =>
+    disputePollMs({ res, doneAtRequest: true, awaitedMs: 0, pendingAwaitedMs });
+
+  it("never polls a quiet hold that releases in a day", () => {
+    expect(pollFor(v3(24 * H))).toBeNull();
+    expect(pendingKey(v3(24 * H))).toBe("");
+  });
+
+  it("does not poll ahead of a release more than ten minutes away", () => {
+    expect(pollFor(v3(10 * M + S))).toBeNull();
+  });
+
+  it("reads once, just after the sweeper's grace, for a release within ten minutes", () => {
+    expect(pollFor(v3(4 * M))).toBe(4 * M + RELEASE_SWEEP_GRACE_MS + 30 * S);
+  });
+
+  it("follows a release that is due on the in-flight ladder, then stops", () => {
+    const due = v3(-S);
+    expect(pendingKey(due)).not.toBe("");
+    expect(pollFor(due)).toBe(CREDIT_POLL_MS);
+    expect(pollFor(due, PENDING_FAST_WAIT_MS)).toBe(ADJUDICATION_POLL_MS);
+    expect(pollFor(due, PENDING_WAIT_MS)).toBeNull();
+  });
+
+  it("stops once every hold has released", () => {
+    const released = v3(-H);
+    const steps = (released.settlement as SettlementView).steps.map((st) => ({
+      ...st,
+      hold_state: "released",
+    }));
+    const done = {
+      ...released,
+      settlement: { ...(released.settlement as SettlementView), steps },
+    };
+    expect(pollFor(done)).toBeNull();
+    expect(pendingKey(done)).toBe("");
+  });
+
+  it("waits on a hold disputed on chain but not yet on record, as on an open dispute", () => {
+    const disputed = v3(20 * H, { hold_state: "disputed" });
+    expect(pollFor(disputed)).toBe(ADJUDICATION_POLL_MS);
+    expect(pollFor(disputed, DECISION_WAIT_MS)).toBeNull();
+  });
+
+  it("follows a decision being recorded on the in-flight ladder", () => {
+    const resolving = v3(20 * H, { hold_state: "disputed" }, [
+      dsp(0, "resolving"),
+    ]);
+    expect(pollFor(resolving)).toBe(CREDIT_POLL_MS);
+    expect(pollFor(resolving, PENDING_FAST_WAIT_MS)).toBe(ADJUDICATION_POLL_MS);
+  });
+
+  it("leaves a v2 receipt's cadence as it was", () => {
+    expect(pollFor(answer(4 * M))).toBeNull();
+  });
+});
+
+describe("a dispute sent on chain, not yet on the receipt (D-15)", () => {
+  it("is read on the in-flight ladder from when it was sent, then not at all", () => {
+    expect(sentDisputePollMs(0)).toBe(CREDIT_POLL_MS);
+    expect(sentDisputePollMs(PENDING_FAST_WAIT_MS)).toBe(ADJUDICATION_POLL_MS);
+    expect(sentDisputePollMs(PENDING_WAIT_MS)).toBeNull();
+  });
+
+  const v3 = (hold: string, disputes: Dispute[] = []): TaskDisputes => {
+    const res = answer(20 * H, { disputes });
+    const s = res.settlement as SettlementView;
+    return {
+      ...res,
+      settlement: {
+        ...s,
+        escrow_version: 3,
+        steps: s.steps.map((st) => ({
+          ...st,
+          hold_id_hex: "ab".repeat(32),
+          hold_state: hold,
+        })),
+      },
+    };
+  };
+
+  it("is unseen while the step's hold reads held and no dispute is on it", () => {
+    expect(sentDisputeUnseen(v3("held"), 1)).toBe(true);
+  });
+
+  it("is seen once the hold moves or the dispute is recorded", () => {
+    expect(sentDisputeUnseen(v3("disputed"), 1)).toBe(false);
+    expect(sentDisputeUnseen(v3("held", [dsp(1, "open")]), 1)).toBe(false);
+    expect(sentDisputeUnseen(v3("held"), 9)).toBe(false);
   });
 });

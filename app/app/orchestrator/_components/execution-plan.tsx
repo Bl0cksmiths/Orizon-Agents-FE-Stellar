@@ -53,7 +53,14 @@ import {
   escrowGeneration,
   type EscrowGeneration,
 } from "@/lib/escrow-generation";
+import { newRunsHoldBack } from "@/lib/escrow-v3-address";
 import { rememberHeldAuthorization } from "@/lib/held-authorizations";
+import {
+  checkAuthorizeBuild,
+  confirmedAuthIdHex,
+  type CheckedAuthorize,
+} from "@/lib/authorize-guard";
+import { XdrMismatch, assertSameTransaction } from "@/lib/xdr-guard";
 import { toMessage, useAsyncAction } from "@/lib/use-async-action";
 import { useWallet } from "@/lib/wallet";
 import { classifyError, type FriendlyError } from "@/lib/wallet-errors";
@@ -138,29 +145,13 @@ function walletRequiredSentence(
   return connectSentence(generation);
 }
 
-/** Normalize the 16-byte auth_id a tx returns (hex, base64, or byte list). */
-function bytesToHex(v: unknown): string | null {
-  if (typeof v === "string") {
-    if (/^[0-9a-f]{32}$/i.test(v)) return v.toLowerCase();
-    try {
-      const hex = Array.from(atob(v), (c) =>
-        c.charCodeAt(0).toString(16).padStart(2, "0"),
-      ).join("");
-      if (hex.length === 32) return hex;
-    } catch {
-      /* not base64 — fall through */
-    }
-  }
-  if (Array.isArray(v) && v.length === 16) {
-    return (v as number[]).map((b) => b.toString(16).padStart(2, "0")).join("");
-  }
-  return null;
-}
-
-/** The id of the authorization a broadcast confirmed. A broadcast that did
- *  not succeed, or whose id cannot be read, throws. */
+/** The id of the authorization a broadcast confirmed — 16 bytes on v2, 32 on
+ *  v3, held to what was checked before signing (`confirmedAuthIdHex`). A
+ *  broadcast that did not succeed, or whose id cannot be read or is not the
+ *  one checked, throws. */
 function confirmedAuthId(
   broadcast: Awaited<ReturnType<typeof submitSigned>>,
+  check: CheckedAuthorize | null,
 ): string {
   if (broadcast.status !== "SUCCESS") {
     throw new Error(
@@ -173,9 +164,20 @@ function confirmedAuthId(
         .join(" · "),
     );
   }
-  const authHex = bytesToHex(broadcast.return_value);
-  if (!authHex) throw new Error("failed to read auth_id from tx result");
-  return authHex;
+  return confirmedAuthIdHex(broadcast.return_value, check);
+}
+
+/** A build the guard refused, or a wallet that signed something else, in the
+ *  buyer's words: nothing left the wallet either way. */
+function guardRefusal(e: XdrMismatch, signed: boolean): FriendlyError {
+  return {
+    kind: "unknown",
+    title: "This payment was not what you asked for",
+    detail: signed
+      ? `${e.message} It was not submitted, and nothing moved. Try again in a moment.`
+      : `${e.message} Your wallet was not asked to sign it, and nothing moved. Try again in a moment.`,
+    raw: `xdr guard: ${e.code}`,
+  };
 }
 
 /** Why a run did not start after its authorization confirmed: the backend's
@@ -261,6 +263,9 @@ export function ExecutionPlan({
     null,
   );
   const [authorizeHash, setAuthorizeHash] = useState<string | null>(null);
+  // The network fee of the authorize the wallet is asked to sign, decoded
+  // from the checked transaction: shown, not only capped (OD-S31-A).
+  const [authorizeFee, setAuthorizeFee] = useState<bigint | null>(null);
   // Set when the backend refused to run this plan because it had expired.
   // The plan cannot run again, so the controls that run it stay disabled and
   // the notice offers a fresh plan instead.
@@ -354,6 +359,7 @@ export function ExecutionPlan({
   const authorize = useAsyncAction(async (payer: string) => {
     setFriendlyError(null);
     setAuthorizeHash(null);
+    setAuthorizeFee(null);
     setRunError(null);
     setRelease(null);
     let confirmed: HeldAuthorization | null = null;
@@ -379,7 +385,7 @@ export function ExecutionPlan({
     try {
       setStep("sign");
       setTxState("building");
-      const { xdr, expires_at } = await buildAuthorize({
+      const built = await buildAuthorize({
         payer,
         // The authorization's LABEL, which is the plan being paid for
         // (`pln_` + 8 hex, a valid Symbol). Escrow v2 names the agent on each
@@ -392,14 +398,67 @@ export function ExecutionPlan({
         ...authorizeCap(cap ?? 0n),
         ttl_seconds: AUTHORIZE_TTL_SECONDS,
       });
+      const { xdr, expires_at } = built;
+
+      // Decoded and held to the card before the wallet sees it: the pinned
+      // escrow, this wallet, this plan, exactly this cap, the one custody
+      // transfer, and a fee under its cap (lib/authorize-guard.ts).
+      let check: CheckedAuthorize | null;
+      try {
+        check = await checkAuthorizeBuild(
+          built,
+          {
+            payer,
+            label: plan.plan_id,
+            cap: cap ?? 0n,
+            ttlSeconds: AUTHORIZE_TTL_SECONDS,
+          },
+          defaultExplorerNetwork,
+        );
+      } catch (e) {
+        if (!(e instanceof XdrMismatch)) throw e;
+        setFriendlyError(guardRefusal(e, false));
+        setTxState("failed");
+        setStep("");
+        return;
+      }
+      if (check !== null) {
+        setAuthorizeFee(check.checked.feeStroops);
+        // Escrow v3's authorize costs up to ~0.9 XLM in rent where v2's cost
+        // hundredths: the pre-check's headroom cannot vouch for it, the real
+        // fee can.
+        const afterBuild = checkEscrowFunds({
+          balance: wallet.xlmBalance,
+          cap: cap ?? 0n,
+          asset: network?.asset,
+          feeStroops: check.checked.feeStroops,
+        });
+        if (afterBuild.kind === "short") {
+          setFriendlyError(insufficientEscrowFunds(afterBuild));
+          setTxState("failed");
+          setStep("");
+          return;
+        }
+      }
 
       setTxState("signing");
       const signedXdr = await wallet.signXdr(xdr);
+      if (check !== null) {
+        try {
+          await assertSameTransaction(signedXdr, check.checked.hashHex);
+        } catch (e) {
+          if (!(e instanceof XdrMismatch)) throw e;
+          setFriendlyError(guardRefusal(e, true));
+          setTxState("failed");
+          setStep("");
+          return;
+        }
+      }
 
       setStep("broadcast");
       setTxState("broadcasting");
       const broadcast = await submitSigned(signedXdr);
-      const authHex = confirmedAuthId(broadcast);
+      const authHex = confirmedAuthId(broadcast, check);
 
       setAuthorizeHash(broadcast.hash);
       setTxState("success");
@@ -771,6 +830,7 @@ export function ExecutionPlan({
                   free={free}
                   generation={generation}
                   capText={capText}
+                  holdBack={newRunsHoldBack(network)}
                 />
               </div>
               {/* flex-wrap: three buttons are wider than a 390px card, and the
@@ -895,6 +955,16 @@ export function ExecutionPlan({
           </div>
         )}
 
+        {authorizeFee !== null && (
+          <p className="mt-3 font-mono text-xs text-muted">
+            Network fee for this authorization:{" "}
+            <span className="text-text">
+              {formatStroops(authorizeFee, "native")}
+            </span>
+            , paid from your wallet on top of the cap.
+          </p>
+        )}
+
         <AuthorizeStatus
           state={txState}
           hash={authorizeHash}
@@ -997,14 +1067,29 @@ function SignatureSentence({
   free,
   generation,
   capText,
+  holdBack,
 }: Readonly<{
   empty: boolean;
   free: boolean;
   generation: EscrowGeneration;
   capText: string;
+  /** New runs settle into escrow v3's 24-hour holds (`newRunsHoldBack`). */
+  holdBack: boolean;
 }>) {
   if (empty) return <div className="text-sm">{EMPTY_PLAN}</div>;
   if (free) return <div className="text-sm">{FREE_PLAN}</div>;
+  if (generation === "v2" && holdBack)
+    return (
+      // Escrow v3: custody at signing as on v2, but each delivered step's
+      // share waits a day in escrow, disputable, before its operator is paid.
+      <div className="max-w-xl text-sm leading-relaxed">
+        Freighter will prompt for <b className="text-text">one signature</b>{" "}
+        that moves up to <b className="text-text">{capText}</b> from your wallet
+        into escrow now. Each delivered step&apos;s share is then held for 24
+        hours and released to its operator unless you dispute it; the rest comes
+        back to you when the run settles.
+      </div>
+    );
   if (generation === "v2")
     return (
       // Escrow v2 takes custody at authorize: this signature moves the money

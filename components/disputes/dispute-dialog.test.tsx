@@ -44,13 +44,17 @@ import type {
 } from "@/lib/types";
 
 // Hoisted: vi.mock factories run before module-scope consts are initialized.
-const { wallet, raiseDispute } = vi.hoisted(() => ({
+const { wallet, raiseDispute, onChain } = vi.hoisted(() => ({
   wallet: {
     address: null as string | null,
     walletName: null as string | null,
     signMessage: vi.fn<(message: string) => Promise<string>>(),
+    signXdr: vi.fn<(xdr: string) => Promise<string>>(),
   },
   raiseDispute: vi.fn(),
+  // Escrow v3's two halves; lib/disputes-onchain.test.ts tests them on real
+  // XDR, so here they stand in for what they answer.
+  onChain: { prepare: vi.fn(), sign: vi.fn() },
 }));
 
 vi.mock("@/lib/wallet", () => ({ useWallet: () => wallet }));
@@ -58,9 +62,16 @@ vi.mock("@/lib/disputes", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/disputes")>()),
   raiseDispute,
 }));
+vi.mock("@/lib/dispute-onchain", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dispute-onchain")>()),
+  prepareDisputeOnChain: onChain.prepare,
+  signDisputeOnChain: onChain.sign,
+}));
 
 import { ApiError } from "@/lib/api";
 import { DisputeRefusal } from "@/lib/disputes";
+import type { PreparedDispute } from "@/lib/dispute-onchain";
+import { XdrMismatch } from "@/lib/xdr-guard";
 import { AmountAssetProvider } from "./amount-asset";
 import { DisputeDialog, type DisputeDialogProps } from "./dispute-dialog";
 
@@ -143,6 +154,9 @@ beforeEach(() => {
   wallet.signMessage.mockReset();
   wallet.signMessage.mockResolvedValue("c2lnbmF0dXJl");
   raiseDispute.mockReset();
+  wallet.signXdr.mockReset();
+  onChain.prepare.mockReset();
+  onChain.sign.mockReset();
 });
 
 afterEach(cleanup);
@@ -1298,5 +1312,164 @@ describe("DisputeDialog — closing, and a step already disputed", () => {
 
     expect(screen.getByRole("dialog", { name: "Dispute step 1" })).toBeTruthy();
     expect(reasonBox().value).toBe("");
+  });
+});
+
+describe("DisputeDialog — escrow v3: signed in the wallet, checked first", () => {
+  const V3_PIN = "CDLGVMX3U3VPZOWYVPVGBIRYNRETV5W7J5WVXL2BDZSNXQAAVEHHB2NY";
+  const HOLD = "ab".repeat(32);
+  const v3Settlement = (): SettlementView => ({
+    ...settlementWith({
+      credited_fraction: null,
+      funded_by: "escrow",
+      adjudicated_by: "arbiter",
+      max_refund_bps: 10_000,
+    }),
+    escrow_version: 3,
+    escrow_contract: V3_PIN,
+    steps: [{ ...STEP, hold_id_hex: HOLD, hold_state: "held" }],
+  });
+  const prepared = (over: Partial<PreparedDispute> = {}): PreparedDispute => ({
+    xdr: "AAAA-built",
+    reason: REASON,
+    cleaned: false,
+    stepIndex: STEP.step_index,
+    holdIdHex: HOLD,
+    escrowContract: V3_PIN,
+    feeStroops: 8_600_000n,
+    hashHex: "f".repeat(64),
+    releaseAtMs: 1_790_086_400_000,
+    ...over,
+  });
+  const landed = {
+    stage: "settled",
+    result: { hash: "e".repeat(64), status: "SUCCESS", return_value: null },
+    outcome: {
+      ok: true,
+      hash: "e".repeat(64),
+      message: "Dispute opened on Stellar.",
+      code: null,
+      disputeId: "dsp_9",
+    },
+  };
+  const renderV3 = (over: Partial<DisputeDialogProps> = {}) =>
+    renderDialog({ settlement: v3Settlement(), ...over });
+
+  it("says a transaction is signed, not a message, and never asks for a message", async () => {
+    onChain.prepare.mockResolvedValue(prepared());
+    onChain.sign.mockResolvedValue(landed);
+    renderV3();
+    expect(screen.getByText(/to sign a transaction/)).toBeTruthy();
+    await submitWith();
+    expect(wallet.signMessage).not.toHaveBeenCalled();
+    expect(raiseDispute).not.toHaveBeenCalled();
+  });
+
+  it("goes straight to the wallet when nothing was cleaned, showing the call and its fee", async () => {
+    const gate = deferred<typeof landed>();
+    onChain.prepare.mockResolvedValue(prepared());
+    onChain.sign.mockReturnValue(gate.promise);
+    renderV3();
+    await submitWith();
+    expect(onChain.sign).toHaveBeenCalledOnce();
+    expect(dialog().textContent).toContain("open_dispute on escrow CDLG…B2NY");
+    expect(dialog().textContent).toContain("for step 2");
+    expect(dialog().textContent).toContain("0.860 XLM");
+    await act(async () => gate.resolve(landed));
+  });
+
+  it("stops at a confirm step with the cleaned words when the server tidied the reason", async () => {
+    onChain.prepare.mockResolvedValue(
+      prepared({ reason: "the calculator does not compute", cleaned: true }),
+    );
+    onChain.sign.mockResolvedValue(landed);
+    renderV3();
+    await submitWith();
+    expect(onChain.sign).not.toHaveBeenCalled();
+    expect(screen.getByText("the calculator does not compute").tagName).toBe(
+      "BLOCKQUOTE",
+    );
+    expect(dialog().textContent).toContain("0.860 XLM");
+    expect(submitButton().textContent).toContain("Sign in wallet");
+
+    await act(async () => {
+      fireEvent.click(submitButton());
+    });
+    expect(onChain.sign).toHaveBeenCalledOnce();
+    expect(onChain.sign.mock.calls[0][0]).toMatchObject({
+      reason: "the calculator does not compute",
+    });
+  });
+
+  it("drops the confirm step when the reason is edited", async () => {
+    onChain.prepare.mockResolvedValue(prepared({ cleaned: true }));
+    renderV3();
+    await submitWith();
+    expect(submitButton().textContent).toContain("Sign in wallet");
+    typeReason(`${REASON}!`);
+    expect(submitButton().textContent).toContain("Sign and submit");
+  });
+
+  it("refuses a tampered build and never opens the wallet", async () => {
+    onChain.prepare.mockRejectedValue(
+      new XdrMismatch("wrong_contract", "a different escrow"),
+    );
+    renderV3();
+    await submitWith();
+    expect(onChain.sign).not.toHaveBeenCalled();
+    expect(wallet.signXdr).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /not the one you asked for.*your wallet was not opened/,
+    );
+  });
+
+  it("shows the opened dispute and tells the page once it lands", async () => {
+    onChain.prepare.mockResolvedValue(prepared());
+    onChain.sign.mockResolvedValue(landed);
+    const onSentOnChain = vi.fn();
+    const { props } = renderV3({ onSentOnChain });
+    await submitWith();
+    expect(onSentOnChain).toHaveBeenCalledWith(STEP.step_index);
+    expect(props.onSubmitted).not.toHaveBeenCalled();
+    expect(dialog().textContent).toContain("is disputed on Stellar");
+  });
+
+  it("never offers to sign again after a submit whose answer was lost", async () => {
+    onChain.prepare.mockResolvedValue(prepared());
+    onChain.sign.mockResolvedValue({
+      stage: "submit_error",
+      error: { kind: "unknown", title: "t", detail: "d", raw: "r" },
+    });
+    const onSentOnChain = vi.fn();
+    const { props } = renderV3({ onSentOnChain });
+    await submitWith();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Don't sign it again",
+    );
+    // It may have landed: the page reads the receipt until it says (D-15).
+    expect(onSentOnChain).toHaveBeenCalledWith(STEP.step_index);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Back to the receipt" }),
+    );
+    expect(props.onClose).toHaveBeenCalledWith("stale");
+  });
+
+  it("reads a hold already disputed as the step's duplicate", async () => {
+    onChain.prepare.mockRejectedValue(
+      new DisputeRefusal("duplicate_dispute", "already disputed"),
+    );
+    const { props } = renderV3();
+    await submitWith();
+    expect(props.onClose).toHaveBeenCalledWith("duplicate_dispute", null);
+  });
+
+  it("asks a non-Freighter buyer to check the wallet's network", () => {
+    wallet.walletName = "xBull";
+    renderV3();
+    expect(dialog().textContent).toContain("Make sure your wallet is on");
+    cleanup();
+    wallet.walletName = "Freighter";
+    renderV3();
+    expect(dialog().textContent).not.toContain("Make sure your wallet is on");
   });
 });

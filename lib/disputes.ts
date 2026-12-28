@@ -48,6 +48,7 @@ import type {
   StepDisputeState,
   StepPayout,
   TaskDisputes,
+  WireAmount,
 } from "./types";
 import { readSettlementState } from "./settlement-state";
 import { readSealKind, readSealState } from "./seal-state";
@@ -110,6 +111,9 @@ const DISPUTE_ERROR_CODES: ReadonlySet<string> = new Set([
   "nothing_was_charged",
   "duplicate_dispute",
   "rate_limited",
+  "hold_not_held",
+  "dispute_offchain",
+  "escrow_unpinned",
 ] satisfies DisputeErrorCode[]);
 
 const isDisputeErrorCode = (v: unknown): v is DisputeErrorCode =>
@@ -186,19 +190,34 @@ const DISPUTE_STATUSES: ReadonlySet<string> = new Set([
   "crediting",
   "credited",
   "rejected",
+  "resolving",
+  "refunded",
 ] satisfies Dispute["status"][]);
 
 /** The policy is shown to the buyer as the terms they dispute under, so a
  * value the copy cannot state truthfully is refused rather than drawn: the
- * literals are checked exactly, and the fraction must be one. */
+ * literals are checked exactly, and they must belong together. Escrow v2's
+ * platform credit carries a fraction; escrow v3's held payout carries none
+ * — the arbiter decides the share — and states the most it may refund. A
+ * mix of the two is neither, and the settlement carrying it is refused. */
 function isCreditPolicy(v: unknown): v is CreditPolicy {
+  if (!isRecord(v)) return false;
+  if (v.funded_by === "platform") {
+    return (
+      isNum(v.credited_fraction) &&
+      v.credited_fraction >= 0 &&
+      v.credited_fraction <= 1 &&
+      v.adjudicated_by === "platform"
+    );
+  }
   return (
-    isRecord(v) &&
-    isNum(v.credited_fraction) &&
-    v.credited_fraction >= 0 &&
-    v.credited_fraction <= 1 &&
-    v.funded_by === "platform" &&
-    v.adjudicated_by === "platform"
+    v.funded_by === "escrow" &&
+    v.credited_fraction === null &&
+    v.adjudicated_by === "arbiter" &&
+    isNum(v.max_refund_bps) &&
+    Number.isInteger(v.max_refund_bps) &&
+    v.max_refund_bps > 0 &&
+    v.max_refund_bps <= 10_000
   );
 }
 
@@ -236,6 +255,15 @@ const isNullableAsset = (v: unknown): boolean =>
     isAbsentOr(v.issuer, isNullableStr) &&
     isAbsentOr(v.decimals, isNullableNum));
 
+/** A share in basis points, as escrow v3's `resolve` takes it: a whole
+ *  number from 0 to 10000, or an explicit null. */
+const isNullableBps = (v: unknown): v is number | null =>
+  v === null || (isNum(v) && Number.isInteger(v) && v >= 0 && v <= 10_000);
+
+/** An escrow generation: a whole number, or an explicit null. */
+const isNullableVersion = (v: unknown): v is number | null =>
+  v === null || (isNum(v) && Number.isInteger(v) && v > 0);
+
 function isSettlementStep(v: unknown): v is SettlementStepView {
   return (
     isRecord(v) &&
@@ -255,7 +283,20 @@ function isSettlementStep(v: unknown): v is SettlementStepView {
     isAbsentOr(v.payee_role, isNullableStr) &&
     isAbsentOr(v.planned, isNullableWireAmount) &&
     isAbsentOr(v.charged, isNullableWireAmount) &&
-    isAbsentOr(v.returned, isNullableWireAmount)
+    isAbsentOr(v.returned, isNullableWireAmount) &&
+    // Escrow v3's hold, when sent. The state is any string — `holdView`
+    // reads one this build cannot name as unknown — but a release time that
+    // is not a number would put a countdown on a guess.
+    isAbsentOr(v.hold_id_hex, isNullableStr) &&
+    isAbsentOr(v.hold_state, isNullableStr) &&
+    isAbsentOr(v.release_after, isNullableNum) &&
+    isAbsentOr(v.release_tx, isNullableStr) &&
+    isAbsentOr(v.dispute_tx, isNullableStr) &&
+    isAbsentOr(v.resolve_tx, isNullableStr) &&
+    isAbsentOr(v.refund_bps, isNullableBps) &&
+    isAbsentOr(v.held, isNullableWireAmount) &&
+    isAbsentOr(v.refund, isNullableWireAmount) &&
+    isAbsentOr(v.paid_out, isNullableWireAmount)
   );
 }
 
@@ -274,7 +315,9 @@ function isSettlement(v: unknown): v is SettlementView {
     isCreditPolicy(v.policy) &&
     isAbsentOr(v.returned_usdc, isNullableAmount) &&
     isAbsentOr(v.totals, isSettlementTotals) &&
-    isAbsentOr(v.asset, isNullableAsset)
+    isAbsentOr(v.asset, isNullableAsset) &&
+    isAbsentOr(v.escrow_version, isNullableVersion) &&
+    isAbsentOr(v.escrow_contract, isNullableStr)
   );
 }
 
@@ -307,7 +350,15 @@ function isDisputeRow(v: unknown): v is UnjudgedDispute {
     isAbsentOr(v.refund_confirmed, isNullableBool) &&
     // D-067's: strictly boolean, since it decides whether the payer is
     // offered a wallet signature, and the string "false" is truthy.
-    isAbsentOr(v.reason_withheld, isBool)
+    isAbsentOr(v.reason_withheld, isBool) &&
+    // Escrow v3's (S2-30): optional, typed whenever sent.
+    isAbsentOr(v.escrow_version, isNullableVersion) &&
+    isAbsentOr(v.hold_id_hex, isNullableStr) &&
+    isAbsentOr(v.open_tx, isNullableStr) &&
+    isAbsentOr(v.resolve_tx, isNullableStr) &&
+    isAbsentOr(v.refund_bps, isNullableBps) &&
+    isAbsentOr(v.refund, isNullableWireAmount) &&
+    isAbsentOr(v.paid, isNullableWireAmount)
   );
 }
 
@@ -533,7 +584,7 @@ const REASON_RULE = `Say what went wrong with this step in 1 to ${MAX_DISPUTE_RE
  *   left alone: telling the buyer to fix words that were fine would send them
  *   round the same failure again.
  */
-function reasonRefusalMessage(err: ApiError): string | null {
+export function reasonRefusalMessage(err: ApiError): string | null {
   const body = isRecord(err.body) ? err.body : {};
   if (err.code === "reason_invalid" || err.code === "reason_required") {
     const envelope = isRecord(body.error) ? body.error : {};
@@ -563,7 +614,10 @@ function reasonRefusalMessage(err: ApiError): string | null {
  * dispute of the step that was asked about: a body naming another job or
  * another step is not this step's answer, whatever produced it.
  */
-function duplicateOf(err: ApiError, req: OpenDisputeReq): Dispute | null {
+export function duplicateOf(
+  err: ApiError,
+  req: DisputeChallengeReq,
+): Dispute | null {
   const body = err.body;
   if (!isRecord(body)) return null;
   const original = acceptedDispute(body.dispute);
@@ -732,11 +786,27 @@ function disputesByStep(
  *   moved nothing.
  * - `open` and `rejected` have no transfer to speak of.
  *
+ * Escrow v3's refund is the arbiter's `resolve` itself, so its hash is
+ * `resolve_tx`, never `refund_tx` (v2's platform transfer):
+ * - `refunded` is confirmed with its `resolve_tx` — the backend writes it
+ *   only after reading the resolved hold back from the chain — and pending
+ *   without one, on `credited`'s terms;
+ * - `resolving` is a `resolve` in flight: pending, with its hash once known;
+ * - a v3 `rejected` moved the hold to the operator, not to the buyer, so it
+ *   has no refund to speak of, as on v2.
+ *
  * An empty hash is no hash: there would be nothing to link.
  */
 function refundArtifact(d: Dispute): DisputeArtifact {
   const txHash = d.refund_tx || null;
+  const resolveTx = d.resolve_tx || null;
   switch (d.status) {
+    case "refunded":
+      return resolveTx === null
+        ? { txHash: null, state: "pending" }
+        : { txHash: resolveTx, state: "confirmed" };
+    case "resolving":
+      return { txHash: resolveTx, state: "pending" };
     case "credited":
       if (txHash === null) return { txHash: null, state: "pending" };
       // The hash stays linked either way: a transfer the buyer can watch is
@@ -821,7 +891,8 @@ export function ratingStillComing(dispute: Dispute): boolean {
 /**
  * Whether this dispute's receipt can still change without the buyer touching
  * anything: a decision still to come (`open`), something in flight on the
- * chain (`receiptAwaitsChain`), or a rating still owed after its refund
+ * chain — v3's `resolving` among them, through `receiptAwaitsChain` — or a
+ * rating still owed after its refund
  * (`ratingStillComing`). What the poll reads for, and what a receipt must
  * stop calling live once the poll has stopped.
  */
@@ -831,6 +902,17 @@ export function receiptStillMoving(dispute: Dispute): boolean {
     receiptAwaitsChain(dispute) ||
     ratingStillComing(dispute)
   );
+}
+
+/**
+ * What the refund actually moved, as a number the receipt can print, or
+ * undefined/null where the record does not say: v2's `credited_usdc`, or v3's
+ * exact `refund` from the resolve, converted from stroops.
+ */
+function settledRefund(dispute: Dispute): number | null | undefined {
+  if (dispute.status !== "refunded") return dispute.credited_usdc;
+  const stroops = parseStroops(dispute.refund?.stroops);
+  return stroops === null ? null : Number(stroops) / STROOPS_PER_UNIT;
 }
 
 /**
@@ -865,7 +947,7 @@ export function disputeReceipt(
   waitOver = false,
 ): DisputeReceiptView {
   const refund = refundArtifact(dispute);
-  const credited = dispute.credited_usdc;
+  const credited = settledRefund(dispute);
   const isPayer = viewer === "payer";
   const rejection = dispute.rejection_reason;
   return {
@@ -971,7 +1053,167 @@ function stepState(
         };
   }
   if (!open) return { kind: "window_closed" };
+  // Escrow v3: only a hold still held can be disputed. One released, or
+  // disputed on chain before the record caught up (D-15), offers nothing;
+  // its hold line says where the payout stands.
+  if (isV3Settlement(settlement) && step.hold_state !== "held") {
+    return { kind: "view_only" };
+  }
   return viewer === "payer" ? { kind: "disputable" } : { kind: "view_only" };
+}
+
+// ── escrow v3 holds ─────────────────────────────────────────────
+
+/**
+ * How long before a hold's release the dispute stops being offered, in ms
+ * (OD-E15): the backend refuses `open_dispute` builds within 60 s of
+ * `release_after`, because a ledger close plus a wallet prompt can take that
+ * long, and the contract refuses one that lands at or after it.
+ */
+export const DISPUTE_MARGIN_MS = 60_000;
+
+const HOLD_ID = /^[0-9a-f]{64}$/i;
+
+/** A step's escrow v3 hold id, lower-cased, or null when it has none — a
+ *  v1 or v2 step, or a value that is not 32 bytes of hex, which is drawn on
+ *  v2's terms rather than trusted as a hold. */
+export function v3HoldId(step: SettlementStepView): string | null {
+  const id = step.hold_id_hex;
+  return typeof id === "string" && HOLD_ID.test(id) ? id.toLowerCase() : null;
+}
+
+/** Whether a settlement settled into escrow v3 holds. Per run: a v2 run
+ *  stays v2 after new runs move to v3. */
+export function isV3Settlement(settlement: SettlementView): boolean {
+  return settlement.escrow_version === 3;
+}
+
+/**
+ * One step's escrow v3 hold, as the receipt states it. `dispute` is null on
+ * the dispute-side states when the chain says a dispute exists that the
+ * backend has not adopted into a record yet (D-15): the state is still true,
+ * and the record follows.
+ */
+export type HoldView =
+  | { kind: "not_held" }
+  | {
+      kind: "held";
+      /** Epoch ms, on the clock `holdView` was given. */
+      releaseAtMs: number;
+      remainingMs: number;
+      /** The viewer is the payer and the release is more than
+       *  `DISPUTE_MARGIN_MS` away. */
+      canDispute: boolean;
+    }
+  | { kind: "release_due"; releaseAtMs: number }
+  | { kind: "released"; tx: string | null; paid: WireAmount | null }
+  | { kind: "disputed"; dispute: Dispute | null; tx: string | null }
+  | { kind: "resolving"; dispute: Dispute | null }
+  | {
+      kind: "refunded";
+      dispute: Dispute | null;
+      /** The share refunded, in basis points; null when not reported. */
+      refundBps: number | null;
+      refund: WireAmount | null;
+      paid: WireAmount | null;
+      tx: string | null;
+    }
+  | {
+      kind: "rejected";
+      dispute: Dispute | null;
+      paid: WireAmount | null;
+      tx: string | null;
+    }
+  | { kind: "unknown" };
+
+/**
+ * One step's hold state, purely, from the step, its dispute, the clock and
+ * who is looking. The dispute's status comes first — it is the record of a
+ * decision, and the hold read beside it can lag a write — then the hold's
+ * chain state:
+ *
+ * - no 64-hex hold → `not_held` (a v2 step, an unpaid one);
+ * - a dispute `resolving`, `refunded`, `rejected`, or anything else (`open`)
+ *   → that state, with its transaction off the dispute or the step;
+ * - `released` → paid to the operator; `disputed` with no record yet →
+ *   disputed; `resolved` with no record → by the step's refund share;
+ * - `held` → counting down to `release_after`, or `release_due` once the
+ *   clock passes it (anyone may release it then; the sweeper will);
+ * - anything else, or a held step with no release time → `unknown`: a state
+ *   this build cannot name is never read as released.
+ *
+ * `nowMs` must be on the server's clock (`serverClockOffsetMs`); the ledger
+ * clock `release_after` is stamped on runs within seconds of it.
+ */
+export function holdView(
+  step: SettlementStepView,
+  dispute: Dispute | undefined,
+  nowMs: number,
+  viewer: DisputeViewer,
+): HoldView {
+  if (v3HoldId(step) === null) return { kind: "not_held" };
+  const refundBps = dispute?.refund_bps ?? step.refund_bps ?? null;
+  const resolveTx = dispute?.resolve_tx || step.resolve_tx || null;
+  const refunded = (d: Dispute | null): HoldView => ({
+    kind: "refunded",
+    dispute: d,
+    refundBps,
+    refund: dispute?.refund ?? step.refund ?? null,
+    paid: dispute?.paid ?? step.paid_out ?? null,
+    tx: resolveTx,
+  });
+  const rejected = (d: Dispute | null): HoldView => ({
+    kind: "rejected",
+    dispute: d,
+    paid: dispute?.paid ?? step.paid_out ?? null,
+    tx: resolveTx,
+  });
+  if (dispute !== undefined) {
+    switch (dispute.status) {
+      case "resolving":
+        return { kind: "resolving", dispute };
+      case "refunded":
+        return refunded(dispute);
+      case "rejected":
+        return rejected(dispute);
+      default:
+        return {
+          kind: "disputed",
+          dispute,
+          tx: dispute.open_tx || step.dispute_tx || null,
+        };
+    }
+  }
+  switch (step.hold_state) {
+    case "released":
+      return {
+        kind: "released",
+        tx: step.release_tx || null,
+        paid: step.paid_out ?? null,
+      };
+    case "disputed":
+      return { kind: "disputed", dispute: null, tx: step.dispute_tx || null };
+    case "resolved":
+      if (refundBps === null) return { kind: "unknown" };
+      return refundBps > 0 ? refunded(null) : rejected(null);
+    case "held": {
+      const after = step.release_after;
+      if (typeof after !== "number" || !Number.isFinite(after)) {
+        return { kind: "unknown" };
+      }
+      const releaseAtMs = after * 1_000;
+      const remainingMs = releaseAtMs - nowMs;
+      if (!(remainingMs > 0)) return { kind: "release_due", releaseAtMs };
+      return {
+        kind: "held",
+        releaseAtMs,
+        remainingMs,
+        canDispute: viewer === "payer" && remainingMs > DISPUTE_MARGIN_MS,
+      };
+    }
+    default:
+      return { kind: "unknown" };
+  }
 }
 
 /**
@@ -1164,7 +1406,10 @@ export function disputeView(input: {
   const viewer = viewerOf(settlement.payer, viewerAddress);
   const closesAtMs = settlement.window_closes_at * 1_000;
   const leftMs = closesAtMs - nowMs;
-  const open = leftMs > 0;
+  // Escrow v3's window is its holds' release, and a dispute must land before
+  // it: the offer stops `DISPUTE_MARGIN_MS` early, as the backend's build
+  // does. v2's window closes on its own second, as it always has.
+  const open = leftMs > (isV3Settlement(settlement) ? DISPUTE_MARGIN_MS : 0);
   const byStep = disputesByStep(res.disputes, settlement.job_id_hex);
   const steps = [...settlement.steps]
     .sort((a, b) => a.step_index - b.step_index)
@@ -1201,6 +1446,12 @@ export function disputeView(input: {
     proofTx: res.proof_tx ?? settlement.proof_tx,
     ...sealFields(res),
     policy: settlement.policy,
+    ...(settlement.escrow_version === undefined
+      ? {}
+      : { escrowVersion: settlement.escrow_version }),
+    ...(settlement.escrow_contract === undefined
+      ? {}
+      : { escrowContract: settlement.escrow_contract }),
     steps,
     ...(settlementState === undefined ? {} : { settlementState }),
     ...(remainder === undefined ? {} : { remainder }),
@@ -1254,6 +1505,37 @@ async function liveChallenge(
     "challenge_expired",
     "The platform's signing challenge expired before it could be signed. Nothing was signed — try again in a moment.",
   );
+}
+
+/** The buyer's reason, trimmed, or a `reason_invalid` refusal with its own
+ *  sentence — an over-long reason is never told it is empty. The same rule
+ *  on escrow v2 and v3. */
+export function checkedReason(raw: string): string {
+  const reason = raw.trim();
+  if (reason.length === 0) {
+    throw new DisputeRefusal(
+      "reason_invalid",
+      "Say what went wrong with this step, in words.",
+    );
+  }
+  if (reason.length > MAX_DISPUTE_REASON_CHARS) {
+    throw new DisputeRefusal(
+      "reason_invalid",
+      `Keep the reason to ${MAX_DISPUTE_REASON_CHARS} characters — it is ${reason.length} now.`,
+    );
+  }
+  return reason;
+}
+
+/** Refuses a wallet that is not the recorded payer, before anything is
+ *  asked of the network or the wallet. */
+export function requirePayer(payer: string, settlement: SettlementView): void {
+  if (payer !== settlement.payer) {
+    throw new DisputeRefusal(
+      "not_the_payer",
+      "Only the wallet that paid for this workflow can dispute it.",
+    );
+  }
 }
 
 /**
@@ -1329,25 +1611,8 @@ export async function raiseDispute(args: {
       );
     }
   };
-  const reason = args.reason.trim();
-  if (reason.length === 0) {
-    throw new DisputeRefusal(
-      "reason_invalid",
-      "Say what went wrong with this step, in words.",
-    );
-  }
-  if (reason.length > MAX_DISPUTE_REASON_CHARS) {
-    throw new DisputeRefusal(
-      "reason_invalid",
-      `Keep the reason to ${MAX_DISPUTE_REASON_CHARS} characters — it is ${reason.length} now.`,
-    );
-  }
-  if (payer !== settlement.payer) {
-    throw new DisputeRefusal(
-      "not_the_payer",
-      "Only the wallet that paid for this workflow can dispute it.",
-    );
-  }
+  const reason = checkedReason(args.reason);
+  requirePayer(payer, settlement);
 
   const target: DisputeChallengeReq = {
     job_id_hex: settlement.job_id_hex,
