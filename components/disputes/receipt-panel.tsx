@@ -631,8 +631,8 @@ function CreditTerms({ policy }: { policy: CreditPolicy }) {
       {policy.credited_fraction === null ? (
         <>
           A disputed step&apos;s payout stays in escrow until the arbiter
-          decides; up to {formatCreditShare(policy.max_refund_bps / 10_000)}{" "}
-          of it can come back to you, {FUNDED_BY[policy.funded_by]}.
+          decides; up to {formatCreditShare(policy.max_refund_bps / 10_000)} of
+          it can come back to you, {FUNDED_BY[policy.funded_by]}.
         </>
       ) : policy.credited_fraction > 0 ? (
         <>
