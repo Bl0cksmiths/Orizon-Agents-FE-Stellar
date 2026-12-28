@@ -15,6 +15,7 @@ import {
   Asset,
   Keypair,
   Operation,
+  StrKey,
   TransactionBuilder,
   nativeToScVal,
   xdr,
@@ -28,6 +29,8 @@ import {
   feeBumpXdr,
   openDisputeArgs,
   openDisputeXdr,
+  rateArgs,
+  rateXdr,
   signedXdr,
   sourceAccountAuth,
 } from "@/e2e/fixtures/xdr";
@@ -598,5 +601,94 @@ describe("sacContractId", () => {
         issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
       }),
     ).toBe("CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
+  });
+});
+
+// ── ledger v3's rate (S2-33) ──────────────────────────────────
+
+describe("assertInvocation — rate", () => {
+  const LEDGER = StrKey.encodeContract(Buffer.alloc(32, 7));
+  const rate = {
+    ledger: LEDGER,
+    payer: PAYER,
+    escrow: ESCROW,
+    holdHex: HOLD,
+    rating: 80,
+    nowS: NOW_S,
+  };
+  const rateExpect = (over: Partial<ExpectedCall> = {}): ExpectedCall => ({
+    contract: LEDGER,
+    fn: "rate",
+    source: PAYER,
+    args: [
+      { kind: "address", value: PAYER },
+      { kind: "address", value: ESCROW },
+      { kind: "bytes", hex: HOLD },
+      { kind: "u32", value: 80 },
+    ],
+    ...over,
+  });
+
+  it("accepts the exact rate call", async () => {
+    expect(await verdict(rateXdr(rate), rateExpect())).toBe("passed");
+  });
+
+  it("refuses another escrow, hold or rating than the buyer chose", async () => {
+    for (const other of [
+      { escrow: OTHER_ESCROW },
+      { holdHex: "ef".repeat(32) },
+      { rating: 100 },
+    ]) {
+      expect(
+        await verdict(rateXdr({ ...rate, ...other }), rateExpect()),
+        JSON.stringify(other),
+      ).toBe("wrong_arg");
+    }
+  });
+
+  // The ledger reads the escrow's receipt, which needs no authorization: a
+  // rate whose auth tree covers any sub-call is asking for something else.
+  it("refuses a rate whose authorization covers a sub-call", async () => {
+    const tx = rateXdr(rate, {
+      auth: [
+        sourceAccountAuth({
+          contract: LEDGER,
+          fn: "rate",
+          args: rateArgs(rate),
+          subs: [
+            custodyTransfer({
+              sac: NATIVE_SAC,
+              payer: PAYER,
+              escrow: OTHER_ESCROW,
+              max: MAX,
+            }),
+          ],
+        }),
+      ],
+    });
+    expect(await verdict(tx, rateExpect())).toBe("foreign_auth");
+  });
+
+  it("refuses a rate another wallet is asked to authorize", async () => {
+    const tx = rateXdr(rate, {
+      auth: [
+        addressAuth(OTHER, {
+          contract: LEDGER,
+          fn: "rate",
+          args: rateArgs(rate),
+        }),
+      ],
+    });
+    expect(await verdict(tx, rateExpect())).toBe("foreign_auth");
+  });
+
+  it("caps the rate fee at 1 XLM", async () => {
+    expect(FEE_CAPS.rate).toBe(10_000_000);
+    expect(
+      await verdict(rateXdr(rate, { fee: FEE_CAPS.rate }), rateExpect()),
+    ).toBe("passed");
+    expect(
+      await verdict(rateXdr(rate, { fee: FEE_CAPS.rate + 1 }), rateExpect()),
+    ).toBe("fee_too_high");
   });
 });
