@@ -61,12 +61,16 @@ vi.mock("@/lib/wallet", () => ({ useWallet: () => wallet }));
 vi.mock("@/lib/disputes", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/disputes")>()),
   raiseDispute,
+}));
+vi.mock("@/lib/dispute-onchain", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dispute-onchain")>()),
   prepareDisputeOnChain: onChain.prepare,
   signDisputeOnChain: onChain.sign,
 }));
 
 import { ApiError } from "@/lib/api";
-import { DisputeRefusal, type PreparedDispute } from "@/lib/disputes";
+import { DisputeRefusal } from "@/lib/disputes";
+import type { PreparedDispute } from "@/lib/dispute-onchain";
 import { XdrMismatch } from "@/lib/xdr-guard";
 import { AmountAssetProvider } from "./amount-asset";
 import { DisputeDialog, type DisputeDialogProps } from "./dispute-dialog";

@@ -39,11 +39,13 @@ import {
   disputeErrorCode,
   formatCreditShare,
   isV3Settlement,
-  prepareDisputeOnChain,
   raiseDispute,
+} from "@/lib/disputes";
+import {
+  prepareDisputeOnChain,
   signDisputeOnChain,
   type PreparedDispute,
-} from "@/lib/disputes";
+} from "@/lib/dispute-onchain";
 import { formatStroops } from "@/lib/money";
 import { botCheckMessage } from "@/lib/bot-check-message";
 import { rateLimitMessage } from "@/lib/rate-limit-message";
