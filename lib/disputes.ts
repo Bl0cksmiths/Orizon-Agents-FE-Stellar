@@ -238,6 +238,16 @@ const isNullableAsset = (v: unknown): boolean =>
     isAbsentOr(v.issuer, isNullableStr) &&
     isAbsentOr(v.decimals, isNullableNum));
 
+/** A share in basis points, as escrow v3's `resolve` takes it: a whole
+ *  number from 0 to 10000, or an explicit null. */
+const isNullableBps = (v: unknown): v is number | null =>
+  v === null ||
+  (isNum(v) && Number.isInteger(v) && v >= 0 && v <= 10_000);
+
+/** An escrow generation: a whole number, or an explicit null. */
+const isNullableVersion = (v: unknown): v is number | null =>
+  v === null || (isNum(v) && Number.isInteger(v) && v > 0);
+
 function isSettlementStep(v: unknown): v is SettlementStepView {
   return (
     isRecord(v) &&
@@ -257,7 +267,20 @@ function isSettlementStep(v: unknown): v is SettlementStepView {
     isAbsentOr(v.payee_role, isNullableStr) &&
     isAbsentOr(v.planned, isNullableWireAmount) &&
     isAbsentOr(v.charged, isNullableWireAmount) &&
-    isAbsentOr(v.returned, isNullableWireAmount)
+    isAbsentOr(v.returned, isNullableWireAmount) &&
+    // Escrow v3's hold, when sent. The state is any string — `holdView`
+    // reads one this build cannot name as unknown — but a release time that
+    // is not a number would put a countdown on a guess.
+    isAbsentOr(v.hold_id_hex, isNullableStr) &&
+    isAbsentOr(v.hold_state, isNullableStr) &&
+    isAbsentOr(v.release_after, isNullableNum) &&
+    isAbsentOr(v.release_tx, isNullableStr) &&
+    isAbsentOr(v.dispute_tx, isNullableStr) &&
+    isAbsentOr(v.resolve_tx, isNullableStr) &&
+    isAbsentOr(v.refund_bps, isNullableBps) &&
+    isAbsentOr(v.held, isNullableWireAmount) &&
+    isAbsentOr(v.refund, isNullableWireAmount) &&
+    isAbsentOr(v.paid_out, isNullableWireAmount)
   );
 }
 
@@ -276,7 +299,9 @@ function isSettlement(v: unknown): v is SettlementView {
     isCreditPolicy(v.policy) &&
     isAbsentOr(v.returned_usdc, isNullableAmount) &&
     isAbsentOr(v.totals, isSettlementTotals) &&
-    isAbsentOr(v.asset, isNullableAsset)
+    isAbsentOr(v.asset, isNullableAsset) &&
+    isAbsentOr(v.escrow_version, isNullableVersion) &&
+    isAbsentOr(v.escrow_contract, isNullableStr)
   );
 }
 
@@ -309,7 +334,15 @@ function isDisputeRow(v: unknown): v is UnjudgedDispute {
     isAbsentOr(v.refund_confirmed, isNullableBool) &&
     // D-067's: strictly boolean, since it decides whether the payer is
     // offered a wallet signature, and the string "false" is truthy.
-    isAbsentOr(v.reason_withheld, isBool)
+    isAbsentOr(v.reason_withheld, isBool) &&
+    // Escrow v3's (S2-30): optional, typed whenever sent.
+    isAbsentOr(v.escrow_version, isNullableVersion) &&
+    isAbsentOr(v.hold_id_hex, isNullableStr) &&
+    isAbsentOr(v.open_tx, isNullableStr) &&
+    isAbsentOr(v.resolve_tx, isNullableStr) &&
+    isAbsentOr(v.refund_bps, isNullableBps) &&
+    isAbsentOr(v.refund, isNullableWireAmount) &&
+    isAbsentOr(v.paid, isNullableWireAmount)
   );
 }
 
