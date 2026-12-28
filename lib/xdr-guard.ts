@@ -361,3 +361,34 @@ export async function assertInvocation(
     bytesArgs,
   };
 }
+
+/**
+ * Refuses a signed envelope unless it hashes exactly as the checked one did
+ * (`CheckedTransaction.hashHex`): the wallet signed the body that was checked
+ * — the same call, fee, sequence and auth — and nothing it substituted. Run
+ * on the wallet's answer before it is submitted.
+ */
+export async function assertSameTransaction(
+  signedXdr: string,
+  checkedHashHex: string,
+): Promise<void> {
+  const sdk = await loadSdk();
+  let tx: ReturnType<typeof sdk.TransactionBuilder.fromXDR>;
+  try {
+    tx = sdk.TransactionBuilder.fromXDR(signedXdr, NETWORK_PASSPHRASE);
+  } catch {
+    throw new XdrMismatch(
+      "undecodable",
+      "The wallet's signed transaction could not be read.",
+    );
+  }
+  if (tx instanceof sdk.FeeBumpTransaction) {
+    throw new XdrMismatch("fee_bump", "Unexpected fee-bump envelope.");
+  }
+  if (hexOf(tx.hash()) !== checkedHashHex) {
+    throw new XdrMismatch(
+      "signed_mismatch",
+      "The wallet signed a different transaction from the one that was checked.",
+    );
+  }
+}
