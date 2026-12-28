@@ -363,6 +363,7 @@ const README_LABELS = [
   ["PaymentEscrow", "payment_escrow"],
   ["AgentRegistry", "agent_registry"],
   ["AttestationRegistry", "attestation_registry"],
+  ["ReputationLedger v3", "reputation_ledger_v3"],
   ["ReputationLedger", "reputation_ledger"],
   ["Asset SAC", "asset_sac"],
   ["USDC SAC", "usdc_sac"],
@@ -380,8 +381,8 @@ readmeLines.forEach((line, index) => {
   const named = README_LABELS.filter(([label]) =>
     new RegExp(`\\b${label}\\b`).test(line),
   );
-  // "PaymentEscrow v2" (and each v3 label) also contains "PaymentEscrow": the
-  // longer name wins. Labels are compiled unescaped, so none may hold a regex
+  // "PaymentEscrow v2" (and each v3 label) also contains "PaymentEscrow", and
+  // "ReputationLedger v3" contains "ReputationLedger": the longer name wins. Labels are compiled unescaped, so none may hold a regex
   // metacharacter such as a parenthesis.
   const labels = named.filter(
     ([label]) =>
