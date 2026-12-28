@@ -34,6 +34,7 @@ import { starsForRating, type Stars } from "@/lib/rating-stars";
 import type {
   PrepareOutcome,
   PreparedRating,
+  RatedRun,
   RatingOutcome,
   prepareRating,
   signRating,
@@ -42,7 +43,6 @@ import { pinnedLedgerV3Id } from "@/lib/reputation-v3-address";
 import type {
   DisputeViewer,
   SettlementStepView,
-  SettlementView,
   StepRatingEntry,
 } from "@/lib/types";
 
@@ -133,7 +133,7 @@ export function RatingPrompt({
   prepare,
   sign,
 }: {
-  settlement: SettlementView;
+  settlement: RatedRun;
   step: SettlementStepView;
   viewer: DisputeViewer;
   /** The connected wallet's signer (`useWallet().signXdr`). */
