@@ -598,7 +598,7 @@ const REASON_RULE = `Say what went wrong with this step in 1 to ${MAX_DISPUTE_RE
  *   left alone: telling the buyer to fix words that were fine would send them
  *   round the same failure again.
  */
-function reasonRefusalMessage(err: ApiError): string | null {
+export function reasonRefusalMessage(err: ApiError): string | null {
   const body = isRecord(err.body) ? err.body : {};
   if (err.code === "reason_invalid" || err.code === "reason_required") {
     const envelope = isRecord(body.error) ? body.error : {};
@@ -628,7 +628,7 @@ function reasonRefusalMessage(err: ApiError): string | null {
  * dispute of the step that was asked about: a body naming another job or
  * another step is not this step's answer, whatever produced it.
  */
-function duplicateOf(err: ApiError, req: DisputeChallengeReq): Dispute | null {
+export function duplicateOf(err: ApiError, req: DisputeChallengeReq): Dispute | null {
   const body = err.body;
   if (!isRecord(body)) return null;
   const original = acceptedDispute(body.dispute);
@@ -1515,7 +1515,7 @@ async function liveChallenge(
 /** The buyer's reason, trimmed, or a `reason_invalid` refusal with its own
  *  sentence — an over-long reason is never told it is empty. The same rule
  *  on escrow v2 and v3. */
-function checkedReason(raw: string): string {
+export function checkedReason(raw: string): string {
   const reason = raw.trim();
   if (reason.length === 0) {
     throw new DisputeRefusal(
@@ -1534,7 +1534,7 @@ function checkedReason(raw: string): string {
 
 /** Refuses a wallet that is not the recorded payer, before anything is
  *  asked of the network or the wallet. */
-function requirePayer(payer: string, settlement: SettlementView): void {
+export function requirePayer(payer: string, settlement: SettlementView): void {
   if (payer !== settlement.payer) {
     throw new DisputeRefusal(
       "not_the_payer",
