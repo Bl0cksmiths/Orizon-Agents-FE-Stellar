@@ -186,6 +186,8 @@ const DISPUTE_STATUSES: ReadonlySet<string> = new Set([
   "crediting",
   "credited",
   "rejected",
+  "resolving",
+  "refunded",
 ] satisfies Dispute["status"][]);
 
 /** The policy is shown to the buyer as the terms they dispute under, so a
@@ -732,11 +734,27 @@ function disputesByStep(
  *   moved nothing.
  * - `open` and `rejected` have no transfer to speak of.
  *
+ * Escrow v3's refund is the arbiter's `resolve` itself, so its hash is
+ * `resolve_tx`, never `refund_tx` (v2's platform transfer):
+ * - `refunded` is confirmed with its `resolve_tx` — the backend writes it
+ *   only after reading the resolved hold back from the chain — and pending
+ *   without one, on `credited`'s terms;
+ * - `resolving` is a `resolve` in flight: pending, with its hash once known;
+ * - a v3 `rejected` moved the hold to the operator, not to the buyer, so it
+ *   has no refund to speak of, as on v2.
+ *
  * An empty hash is no hash: there would be nothing to link.
  */
 function refundArtifact(d: Dispute): DisputeArtifact {
   const txHash = d.refund_tx || null;
+  const resolveTx = d.resolve_tx || null;
   switch (d.status) {
+    case "refunded":
+      return resolveTx === null
+        ? { txHash: null, state: "pending" }
+        : { txHash: resolveTx, state: "confirmed" };
+    case "resolving":
+      return { txHash: resolveTx, state: "pending" };
     case "credited":
       if (txHash === null) return { txHash: null, state: "pending" };
       // The hash stays linked either way: a transfer the buyer can watch is
@@ -821,7 +839,8 @@ export function ratingStillComing(dispute: Dispute): boolean {
 /**
  * Whether this dispute's receipt can still change without the buyer touching
  * anything: a decision still to come (`open`), something in flight on the
- * chain (`receiptAwaitsChain`), or a rating still owed after its refund
+ * chain — v3's `resolving` among them, through `receiptAwaitsChain` — or a
+ * rating still owed after its refund
  * (`ratingStillComing`). What the poll reads for, and what a receipt must
  * stop calling live once the poll has stopped.
  */
