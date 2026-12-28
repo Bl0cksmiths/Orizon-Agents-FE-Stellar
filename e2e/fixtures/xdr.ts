@@ -297,3 +297,44 @@ export function signedXdr(unsignedXdr: string, signer: Keypair): string {
   tx.sign(signer);
   return tx.toXDR();
 }
+
+/** ReputationLedger v3's `rate(payer, escrow, hold_id, rating)` arguments. */
+export function rateArgs(o: {
+  payer: string;
+  escrow: string;
+  holdHex: string;
+  rating: number;
+}): xdr.ScVal[] {
+  return [
+    new Address(o.payer).toScVal(),
+    new Address(o.escrow).toScVal(),
+    bytes(o.holdHex),
+    xdr.ScVal.scvU32(o.rating),
+  ];
+}
+
+/** Ledger v3's `rate`, as the backend builds it for the buyer (S2-33): the
+ *  payer is the source and the only signer, and the call makes no sub-call
+ *  on that authority (its `receipt` read needs none). */
+export function rateXdr(
+  o: {
+    ledger: string;
+    payer: string;
+    escrow: string;
+    holdHex: string;
+    rating: number;
+    nowS: number;
+  },
+  tamper: Tamper = {},
+): string {
+  return contractCallXdr(
+    {
+      contract: o.ledger,
+      fn: "rate",
+      args: rateArgs(o),
+      source: o.payer,
+      nowS: o.nowS,
+    },
+    tamper,
+  );
+}

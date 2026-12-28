@@ -264,6 +264,26 @@ const isNullableBps = (v: unknown): v is number | null =>
 const isNullableVersion = (v: unknown): v is number | null =>
   v === null || (isNum(v) && Number.isInteger(v) && v > 0);
 
+/** One ledger v3 rating: a whole 0–100 and, when sent, its transaction. */
+const isNullableRatingEntry = (v: unknown): boolean =>
+  v === null ||
+  (isRecord(v) &&
+    isNum(v.rating) &&
+    Number.isInteger(v.rating) &&
+    v.rating >= 0 &&
+    v.rating <= 100 &&
+    isAbsentOr(v.tx, isNullableStr));
+
+/** A step's ledger v3 ratings. `rateable` strictly boolean: it decides
+ *  whether the buyer is offered the prompt, and the string "false" is
+ *  truthy. */
+const isNullableStepRating = (v: unknown): boolean =>
+  v === null ||
+  (isRecord(v) &&
+    isNullableRatingEntry(v.auto) &&
+    isNullableRatingEntry(v.buyer) &&
+    typeof v.rateable === "boolean");
+
 function isSettlementStep(v: unknown): v is SettlementStepView {
   return (
     isRecord(v) &&
@@ -296,7 +316,8 @@ function isSettlementStep(v: unknown): v is SettlementStepView {
     isAbsentOr(v.refund_bps, isNullableBps) &&
     isAbsentOr(v.held, isNullableWireAmount) &&
     isAbsentOr(v.refund, isNullableWireAmount) &&
-    isAbsentOr(v.paid_out, isNullableWireAmount)
+    isAbsentOr(v.paid_out, isNullableWireAmount) &&
+    isAbsentOr(v.rating, isNullableStepRating)
   );
 }
 

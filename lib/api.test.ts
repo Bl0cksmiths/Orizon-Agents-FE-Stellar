@@ -23,6 +23,7 @@ import {
   buildAuthorize,
   buildOpenDispute,
   bindErrorCode,
+  buildRate,
   buildRegisterAgent,
   checkBindEndpoint,
   clearGetCache,
@@ -1166,6 +1167,67 @@ describe("buildRegisterAgent", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(409);
     expect(err.code).toBe("id_taken");
+  });
+});
+
+describe("buildRate", () => {
+  const body = {
+    payer: "GBVN3FUM3TPMZXNSBMEGBLYBM2QFGXN7QCZL4TWZ5PJ7V36E",
+    escrow_contract: `C${"E".repeat(55)}`,
+    hold_id_hex: "ab".repeat(32),
+    rating: 80,
+  };
+  const build = {
+    xdr: "AAAAAgAAAAB…",
+    ledger_contract: `C${"L".repeat(55)}`,
+    escrow_contract: `C${"E".repeat(55)}`,
+    hold_id_hex: body.hold_id_hex,
+    rating: 80,
+  };
+
+  it("posts the payer, hold and rating and resolves the build", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, build));
+
+    await expect(buildRate(body)).resolves.toEqual(build);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/stellar/build/rate",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: expect.any(AbortSignal),
+      }),
+    );
+  });
+
+  it("rejects a build that does not echo what it was built with", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { xdr: build.xdr }));
+
+    await expect(buildRate(body)).rejects.toThrow(
+      "malformed response from /stellar/build/rate",
+    );
+  });
+
+  // The prompt words each refusal from its code: the step was rated already,
+  // or is disputed, is not the same answer as "you are not the payer".
+  it("carries the refusal code on a 409", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(409, {
+        error: { code: "already_rated", message: "already rated" },
+      }),
+    );
+
+    const err = await buildRate(body).then(
+      () => {
+        throw new Error("expected rejection");
+      },
+      (e: unknown) => e as ApiError,
+    );
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(409);
+    expect(err.code).toBe("already_rated");
   });
 });
 

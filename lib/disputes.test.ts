@@ -3559,3 +3559,70 @@ describe("disputeView — escrow v3 windows", () => {
     expect(view.kind === "settled" && view.window.open).toBe(true);
   });
 });
+
+// ── ledger v3 ratings on the receipt (S2-33) ────────────────────
+
+describe("getTaskDisputes — a step's ratings", () => {
+  /** A step rated by Orizon, open to the buyer's own rating. */
+  const rated = step(0, {
+    hold_id_hex: "cd".repeat(32),
+    hold_state: "released",
+    rating: {
+      auto: { rating: 82, tx: "tx_auto" },
+      buyer: null,
+      rateable: true,
+    },
+  });
+
+  const read = (steps: unknown[]) => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        200,
+        taskDisputes({ settlement: settlement({ steps: steps as never }) }),
+      ),
+    );
+    return getTaskDisputes(TASK);
+  };
+
+  it("reads the automatic and the buyer's rating with the verdict", async () => {
+    const both = {
+      ...rated,
+      rating: {
+        auto: { rating: 82, tx: "tx_auto" },
+        buyer: { rating: 80, tx: "tx_buyer" },
+        rateable: false,
+      },
+    };
+    const res = await read([both]);
+    expect(res.settlement?.steps[0].rating).toEqual(both.rating);
+  });
+
+  it("reads a step without ratings, or with none sent, as before", async () => {
+    const res = await read([step(0), { ...rated, rating: null }]);
+    expect(res.settlement?.steps[0].rating).toBeUndefined();
+    expect(res.settlement?.steps[1].rating).toBeNull();
+  });
+
+  it("reads a rating whose transaction is not named yet", async () => {
+    const res = await read([
+      {
+        ...rated,
+        rating: { auto: { rating: 82 }, buyer: null, rateable: true },
+      },
+    ]);
+    expect(res.settlement?.steps[0].rating?.auto?.tx).toBeUndefined();
+  });
+
+  it.each([
+    // "false" is truthy: read loosely, it would offer the prompt.
+    ["a rateable verdict as a string", { ...rated.rating, rateable: "false" }],
+    ["no rateable verdict", { auto: null, buyer: null }],
+    ["a rating above 100", { ...rated.rating, auto: { rating: 101 } }],
+    ["a fractional rating", { ...rated.rating, buyer: { rating: 79.5 } }],
+    ["a rating as a string", { ...rated.rating, auto: { rating: "82" } }],
+    ["a numeric transaction", { ...rated.rating, auto: { rating: 82, tx: 7 } }],
+    ["a missing auto entry", { buyer: null, rateable: true }],
+  ])("refuses a step carrying %s", async (_, rating) => {
+    await expect(read([{ ...rated, rating }])).rejects.toThrow(/malformed/);
+  });
+});

@@ -144,3 +144,84 @@ describe("DisputeSection — reclaim after a failed settlement", () => {
     },
   );
 });
+
+// ── ledger v3 ratings (S2-33) ─────────────────────────────────
+
+const pinnedLedgerV3Id = vi.hoisted(() =>
+  vi.fn<(network: string) => string | null>(),
+);
+vi.mock("@/lib/reputation-v3-address", () => ({ pinnedLedgerV3Id }));
+
+describe("DisputeSection — the rating prompt", () => {
+  const rateable: DisputePanelView = {
+    kind: "settled",
+    viewer: "payer",
+    window: { open: false, closesAtMs: 1_790_086_400_000, remainingMs: 0 },
+    jobIdHex: "c".repeat(64),
+    payer: HELD.payer,
+    settledAtMs: 1_790_000_000_000,
+    settledUsdc: 0.01,
+    chargeTx: null,
+    proofTx: null,
+    policy: {
+      credited_fraction: null,
+      funded_by: "escrow",
+      adjudicated_by: "arbiter",
+      max_refund_bps: 10_000,
+    },
+    steps: [
+      {
+        step: {
+          step_index: 0,
+          agent_id: "agt_0",
+          agent_name: "agent 0",
+          price_usdc: 0.01,
+          delivered: true,
+          creditable_usdc: 0.005,
+          output_summary: null,
+          hold_id_hex: "cd".repeat(32),
+          hold_state: "released",
+          rating: { auto: null, buyer: null, rateable: true },
+        },
+        state: { kind: "window_closed" },
+      },
+    ],
+    reasonsWithheld: false,
+    escrowVersion: 3,
+    // The pinned escrow v3 XLM instance (lib/escrow-v3-address.json).
+    escrowContract: "CDLGVMX3U3VPZOWYVPVGBIRYNRETV5W7J5WVXL2BDZSNXQAAVEHHB2NY",
+  };
+  const prompt = () => screen.queryByRole("group", { name: "Rate this step" });
+
+  afterEach(() => pinnedLedgerV3Id.mockReset());
+
+  it("offers the payer a rating on a v3 receipt, signed by their wallet", async () => {
+    pinnedLedgerV3Id.mockReturnValue(`C${"L".repeat(55)}`);
+    panel.view = rateable;
+    render(
+      <DisputeSection
+        taskId="task_1"
+        workflowDone
+        demo={false}
+        escrowGeneration="v2"
+      />,
+    );
+    expect(
+      await screen.findByRole("group", { name: "Rate this step" }),
+    ).toBeTruthy();
+  });
+
+  it("offers none on the demo's receipt", () => {
+    pinnedLedgerV3Id.mockReturnValue(`C${"L".repeat(55)}`);
+    panel.view = rateable;
+    render(
+      <DisputeSection
+        taskId="task_1"
+        workflowDone
+        demo
+        escrowGeneration="v2"
+      />,
+    );
+    expect(prompt()).toBeNull();
+  });
+});

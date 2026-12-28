@@ -113,6 +113,7 @@ export class XdrMismatch extends Error {
 export const FEE_CAPS: Readonly<Record<string, number>> = {
   authorize: 20_000_000,
   open_dispute: 10_000_000,
+  rate: 10_000_000,
 };
 
 /** The cap for a function `FEE_CAPS` does not list: 1 XLM. */

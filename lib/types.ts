@@ -858,6 +858,31 @@ export type SetActiveReq = {
  * to the wallet to sign. */
 export type XdrResponse = { xdr: string };
 
+/** Body of POST /api/stellar/build/rate (S2-33): the buyer's own rating of
+ * one paid step, on ReputationLedger v3. `rating` is 0–100 — the prompt's
+ * 1–5 stars sent as 20, 40, 60, 80 or 100. No amount travels: the ledger
+ * weighs the rating by what the escrow receipt says was paid. */
+export type RateBuildReq = {
+  payer: string;
+  /** The escrow v3 instance holding the step: a hold id names no escrow
+   *  (R-04), so it travels with it. */
+  escrow_contract: string;
+  hold_id_hex: string;
+  rating: number;
+};
+
+/** Response of POST /api/stellar/build/rate: the unsigned
+ * `rate(payer, escrow, hold_id, rating)` and the arguments the backend says
+ * it built it with. Each is held to the build's pins and to the buyer's
+ * choice, and the XDR itself decoded, before the wallet is asked to sign. */
+export type RateXdrResponse = {
+  xdr: string;
+  ledger_contract: string;
+  escrow_contract: string;
+  hold_id_hex: string;
+  rating: number;
+};
+
 /** Response of GET /api/stellar/agent-id-available/{id} — whether a desired
  * agent id can be claimed, and why not when it cannot. `reason` is one of
  * id_malformed | id_reserved | id_taken; `owner` is present only for id_taken. */
@@ -1199,6 +1224,34 @@ export type SettlementStepView = {
   refund?: WireAmount | null;
   /** What reached the operator: by release, or the resolve's remainder. */
   paid_out?: WireAmount | null;
+  /** The step's ratings on ReputationLedger v3 (S2-33), on an escrow v3
+   *  hold only. Absent from a backend that predates it, and on v1 and v2
+   *  steps, whose automatic rating went to the legacy ledger. */
+  rating?: StepRating | null;
+};
+
+/** One rating of one step on ReputationLedger v3. */
+export type StepRatingEntry = {
+  /** 0–100, as the ledger stores it. */
+  rating: number;
+  /** The transaction that recorded it; null while the backend cannot name
+   *  it. */
+  tx?: string | null;
+};
+
+/**
+ * A step's ratings on ReputationLedger v3: Orizon's automatic one, sent
+ * through the escrow receipt check, and the buyer's own signed one.
+ * `rateable` is the backend's verdict that the buyer may still rate it:
+ * buyer ratings switched on, the ledger configured, the hold in a state the
+ * ledger accepts (never while disputed), and no buyer rating yet for this
+ * agent in this job. Who may act on it is the receipt's own rule: the payer
+ * only.
+ */
+export type StepRating = {
+  auto: StepRatingEntry | null;
+  buyer: StepRatingEntry | null;
+  rateable: boolean;
 };
 
 /** One exact amount on the wire (`money.Amount`): integer stroops, and the

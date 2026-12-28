@@ -1,9 +1,12 @@
 "use client";
 import dynamic from "next/dynamic";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DisputeDialogCloseReason } from "@/components/disputes/dispute-dialog";
 import { AmountAssetProvider } from "@/components/disputes/amount-asset";
-import { ReceiptPanel } from "@/components/disputes/receipt-panel";
+import {
+  ReceiptPanel,
+  type RatingControl,
+} from "@/components/disputes/receipt-panel";
 import {
   RECEIPT_RECOVERED,
   ReceiptOutageNote,
@@ -363,7 +366,16 @@ export const DisputeSection = memo(function DisputeSection({
     workflowDone,
     demo,
   });
-  const { connect } = useWallet();
+  const { connect, signXdr } = useWallet();
+  // A v3 step's rating is signed by the connected wallet, and a landed one
+  // re-reads the receipt. The demo's receipt is not on chain: no prompt.
+  const rating = useMemo<RatingControl | null>(
+    () =>
+      demo
+        ? null
+        : { signXdr: (xdr) => signXdr(xdr), onRated: () => void refresh() },
+    [demo, signXdr, refresh],
+  );
   // A settlement that FAILED leaves whatever the authorization moved into
   // escrow there, and the platform may not have released it. The reclaim
   // needs the authorization id, which the receipt deliberately does not
@@ -598,6 +610,7 @@ export const DisputeSection = memo(function DisputeSection({
             unlock.unavailable ? null : { status: unlock.status, onUnlock }
           }
           escrowGeneration={escrowGeneration}
+          rating={rating}
         />
         {/* v1 took no custody, so there is nothing to reclaim; while the
             escrow is unknown nothing is offered either. */}

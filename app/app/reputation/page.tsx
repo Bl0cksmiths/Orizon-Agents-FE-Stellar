@@ -146,6 +146,7 @@ export default function ReputationPage() {
         retrying={paramsRetrying}
         onRetry={reloadParams}
         asset={asset}
+        ledgerV3={network?.contracts.reputation_ledger_v3 ?? null}
       />
 
       <section aria-labelledby="rep-principles-heading" className="space-y-4">

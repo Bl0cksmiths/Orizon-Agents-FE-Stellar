@@ -19,6 +19,7 @@ describe("isBotIdProtected", () => {
     "/api/stellar/build/register-agent",
     "/api/stellar/build/update-price",
     "/api/stellar/build/set-active",
+    "/api/stellar/build/rate",
     "/api/stellar/submit",
     "/api/disputes/challenge",
     "/api/disputes",

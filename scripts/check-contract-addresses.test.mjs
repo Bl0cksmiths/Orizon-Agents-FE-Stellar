@@ -108,7 +108,7 @@ let runs = 0;
 
 /**
  * Lays the inputs out as the script expects them and runs it.
- * @param {{ readmeText?: string, fallbacks?: object, books?: { testnet?: object, mainnet?: object } | null, pins?: object, v3Pins?: object }} [inputs]
+ * @param {{ readmeText?: string, fallbacks?: object, books?: { testnet?: object, mainnet?: object } | null, pins?: object, v3Pins?: object, ledgerPins?: object }} [inputs]
  */
 function check({
   readmeText = readme(),
@@ -116,6 +116,7 @@ function check({
   books = {},
   pins = { public: null, testnet: null },
   v3Pins = { public: null, testnet: { xlm: null, usdc: null } },
+  ledgerPins = { public: null, testnet: null },
 } = {}) {
   const root = join(scratch, String((runs += 1)));
   mkdirSync(join(root, "scripts"), { recursive: true });
@@ -130,6 +131,10 @@ function check({
   writeFileSync(
     join(root, "lib", "escrow-v3-address.json"),
     JSON.stringify(v3Pins),
+  );
+  writeFileSync(
+    join(root, "lib", "reputation-v3-address.json"),
+    JSON.stringify(ledgerPins),
   );
   const contracts = join(root, "contracts");
   if (books !== null) {
@@ -497,4 +502,92 @@ test("a README row naming two labels falls back to any deployed id", () => {
   });
   assert.equal(stray.status, 1, stray.out);
   assert.match(stray.out, /not a deployed testnet contract/);
+});
+
+// ── the ledger v3 pin ─────────────────────────────────────────
+
+const LEDGER_V3 = id("TV");
+
+/** The testnet book once ledger v3 is recorded beside the legacy ledger. */
+const LEDGER_V3_BOOK = Object.freeze({
+  ...TESTNET,
+  reputation_ledger_v3: LEDGER_V3,
+});
+
+test("ledger v3 pin null is pending", () => {
+  const { status, out } = check({ books: { testnet: LEDGER_V3_BOOK } });
+  assert.equal(status, 0, out);
+  assert.match(out, /pend {2}ledger v3 pin \(testnet\) {2}not pinned/);
+  assert.match(out, /pend {2}ledger v3 pin \(public\) {2}not pinned/);
+  // Pending is not compared: the total still counts only real comparisons.
+  assert.match(out, /All 2 fallback contract ids/);
+});
+
+test("ledger v3 pin equal to book passes", () => {
+  const { status, out } = check({
+    books: { testnet: LEDGER_V3_BOOK },
+    ledgerPins: { public: null, testnet: LEDGER_V3 },
+  });
+  assert.equal(status, 0, out);
+  assert.match(
+    out,
+    new RegExp(`  ok {2}ledger v3 pin \\(testnet\\) {2}${LEDGER_V3}`),
+  );
+  assert.match(out, /All 3 fallback contract ids/);
+});
+
+// The pin is filled in only after the contracts repo records the deploy; one
+// set ahead of the book cannot be verified, so it fails rather than passes.
+test("ledger v3 pin with no book key fails", () => {
+  const { status, out } = check({
+    ledgerPins: { public: null, testnet: LEDGER_V3 },
+  });
+  assert.equal(status, 1, out);
+  assert.match(out, /FAIL {2}ledger v3 pin \(testnet\)/);
+  assert.match(out, /no "reputation_ledger_v3" in addresses\.json/);
+});
+
+// The legacy ledger stays in the book as history, and is the likeliest wrong
+// id to paste: it must not pass as the receipt-bound one.
+test("ledger v3 pin naming the legacy ledger fails", () => {
+  const { status, out } = check({
+    books: { testnet: LEDGER_V3_BOOK },
+    ledgerPins: { public: null, testnet: TESTNET.reputation_ledger },
+  });
+  assert.equal(status, 1, out);
+  assert.match(
+    out,
+    new RegExp(
+      `FAIL {2}ledger v3 pin \\(testnet\\) {2}${TESTNET.reputation_ledger} != ${LEDGER_V3}`,
+    ),
+  );
+});
+
+test("fails when the ledger v3 pin file is missing a network", () => {
+  const { status, out } = check({ ledgerPins: { testnet: null } });
+  assert.equal(status, 1, out);
+  assert.match(
+    out,
+    /reputation-v3-address\.json is missing the "public" entry/,
+  );
+});
+
+test("README label ReputationLedger v3 resolves to reputation_ledger_v3 and not to ReputationLedger", () => {
+  const passing = check({
+    readmeText: withTestnetRows(
+      `| **ReputationLedger v3** | ${cell("testnet", LEDGER_V3)} |`,
+    ),
+    books: { testnet: LEDGER_V3_BOOK },
+  });
+  assert.equal(passing.status, 0, passing.out);
+
+  // The legacy ledger under the v3 label: held to the v3 key, so it fails.
+  const legacy = check({
+    readmeText: withTestnetRows(
+      `| **ReputationLedger v3** | ${cell("testnet", TESTNET.reputation_ledger)} |`,
+    ),
+    books: { testnet: LEDGER_V3_BOOK },
+  });
+  assert.equal(legacy.status, 1, legacy.out);
+  assert.match(legacy.out, /the testnet reputation_ledger_v3 is /);
 });

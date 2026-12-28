@@ -32,6 +32,7 @@ export const BOTID_PROTECTED_ROUTES: readonly ProtectedRoute[] = [
   { path: "/api/stellar/build/register-agent", method: "POST" },
   { path: "/api/stellar/build/update-price", method: "POST" },
   { path: "/api/stellar/build/set-active", method: "POST" },
+  { path: "/api/stellar/build/rate", method: "POST" },
   { path: "/api/stellar/submit", method: "POST" },
   // Opening a dispute on a settled step.
   { path: "/api/disputes/challenge", method: "POST" },

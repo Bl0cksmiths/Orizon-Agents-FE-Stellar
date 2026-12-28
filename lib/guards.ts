@@ -42,6 +42,7 @@ import type {
   SyncResponse,
   Task,
   TraceLine,
+  RateXdrResponse,
   XdrResponse,
 } from "./types";
 import { parseStroops, type PlanAsset } from "./money";
@@ -863,6 +864,25 @@ export function isOpenDisputeBuild(v: unknown): v is OpenDisputeBuild {
  * as `isAuthorizeBuild`, without the unread `expires_at`. */
 export function isXdrResponse(v: unknown): v is XdrResponse {
   return isRecord(v) && isStr(v.xdr);
+}
+
+/** The buyer's rate build (S2-33). Every echoed argument is held to the
+ * build's pins and the buyer's choice before the wallet opens, so each is
+ * typed exactly: a 64-hex hold id and a whole 0–100 rating, as the ledger
+ * takes them. */
+export function isRateXdrResponse(v: unknown): v is RateXdrResponse {
+  return (
+    isRecord(v) &&
+    isStr(v.xdr) &&
+    isStr(v.ledger_contract) &&
+    isStr(v.escrow_contract) &&
+    isStr(v.hold_id_hex) &&
+    /^[0-9a-f]{64}$/.test(v.hold_id_hex) &&
+    isNum(v.rating) &&
+    Number.isInteger(v.rating) &&
+    v.rating >= 0 &&
+    v.rating <= 100
+  );
 }
 
 /** Agent-id availability check: the register form gates its submit button on

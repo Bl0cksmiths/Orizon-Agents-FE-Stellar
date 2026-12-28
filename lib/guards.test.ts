@@ -29,6 +29,7 @@ import {
   isTaskList,
   isTraceLine,
   isTraceLineList,
+  isRateXdrResponse,
   isXdrResponse,
   screenAgentList,
   screenDecomposeResponse,
@@ -1694,6 +1695,44 @@ describe("isXdrResponse", () => {
 
   it("rejects non-objects", () => {
     expect(isXdrResponse(null)).toBe(false);
+  });
+});
+
+describe("isRateXdrResponse", () => {
+  const valid = {
+    xdr: "AAAA",
+    ledger_contract: `C${"L".repeat(55)}`,
+    escrow_contract: `C${"E".repeat(55)}`,
+    hold_id_hex: "ab".repeat(32),
+    rating: 80,
+  };
+
+  it("accepts the rate build with the arguments it was built from", () => {
+    expect(isRateXdrResponse(valid)).toBe(true);
+    expect(isRateXdrResponse({ ...valid, rating: 0 })).toBe(true);
+    expect(isRateXdrResponse({ ...valid, rating: 100 })).toBe(true);
+  });
+
+  // Each echoed argument is compared with what the buyer chose before the
+  // wallet opens, so a missing one must not read as "matches nothing".
+  it.each([
+    ["no xdr", { xdr: undefined }],
+    ["a numeric xdr", { xdr: 1 }],
+    ["no ledger contract", { ledger_contract: undefined }],
+    ["no escrow contract", { escrow_contract: null }],
+    ["a short hold id", { hold_id_hex: "ab".repeat(16) }],
+    ["an upper-case hold id", { hold_id_hex: "AB".repeat(32) }],
+    ["a rating above 100", { rating: 101 }],
+    ["a negative rating", { rating: -1 }],
+    ["a fractional rating", { rating: 80.5 }],
+    ["a rating as a string", { rating: "80" }],
+  ])("rejects %s", (_, over) => {
+    expect(isRateXdrResponse({ ...valid, ...over })).toBe(false);
+  });
+
+  it("rejects non-objects", () => {
+    expect(isRateXdrResponse(null)).toBe(false);
+    expect(isRateXdrResponse([valid])).toBe(false);
   });
 });
 

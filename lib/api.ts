@@ -21,6 +21,7 @@ import {
   isTaskList,
   isTraceLine,
   isTraceLineList,
+  isRateXdrResponse,
   isXdrResponse,
   screenAgentList,
   screenDecomposeResponse,
@@ -61,6 +62,8 @@ import type {
   UpdatePriceReq,
   ReputationBatch,
   ReputationInfo,
+  RateBuildReq,
+  RateXdrResponse,
   ReputationParams,
   StellarNetworkInfo,
   SubmitResult,
@@ -848,6 +851,22 @@ export const buildSetActive = (body: SetActiveReq) =>
     "/stellar/build/set-active",
     body,
     ensure("/stellar/build/set-active", isXdrResponse),
+  );
+
+/**
+ * Unsigned XDR for ReputationLedger v3's `rate(payer, escrow, hold_id,
+ * rating)` (S2-33): the buyer's own rating of one paid step, signed in their
+ * wallet like `authorize` and submitted through `submitSigned`. The backend
+ * refuses a doomed one before building it — 503 `ratings_unavailable`, 404
+ * `unknown_hold`, 403 `not_the_payer`, 409 `rating_after_resolution` while
+ * the hold is disputed, 409 `already_rated` — and every echoed argument is
+ * held to the build's pins by `rateStep` (lib/ratings.ts) before signing.
+ */
+export const buildRate = (body: RateBuildReq) =>
+  post<RateXdrResponse, RateBuildReq>(
+    "/stellar/build/rate",
+    body,
+    ensure("/stellar/build/rate", isRateXdrResponse),
   );
 
 export const agentIdAvailable = (id: string) =>

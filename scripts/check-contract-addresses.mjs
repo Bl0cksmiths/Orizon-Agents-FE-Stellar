@@ -134,6 +134,19 @@ const CANONICAL_ESCROW_V3_KEYS = [
   ["usdc", "payment_escrow_v3_usdc"],
 ];
 
+// The ledger v3 pin (lib/reputation-v3-address.ts): the receipt-bound
+// ReputationLedger the buyer's signed rating is held to before the wallet
+// opens. The contracts repo's deploy records it as `reputation_ledger_v3`
+// and keeps the legacy ledger under `reputation_ledger` as history. Null on
+// a network v3 has not reached yet — never a guessed id — and reported as
+// pending; once set, held to the book like the escrow pins. Both segments
+// must be present, so a typo cannot read as "null".
+const ledgerV3Pins = readJson(
+  join(root, "lib", "reputation-v3-address.json"),
+  "The ledger v3 pin",
+);
+const CANONICAL_LEDGER_V3_KEY = "reputation_ledger_v3";
+
 const rows = [];
 let failed = false;
 let compared = 0;
@@ -203,6 +216,36 @@ for (const { segment, file, network } of MIRRORS) {
       segment,
       mine: String(pin),
       theirs: theirs ?? `no "${CANONICAL_ESCROW_KEY}" in ${file}`,
+    });
+  }
+
+  const ledgerPin = ledgerV3Pins[segment];
+  if (ledgerPin === undefined) {
+    fail(
+      `lib/reputation-v3-address.json is missing the "${segment}" entry. Set it ` +
+        "to null until ledger v3 is deployed on that network, then to its id.",
+    );
+  }
+  if (ledgerPin === null) {
+    rows.push({
+      ok: true,
+      pending: true,
+      contract: "ledger v3 pin",
+      segment,
+      mine: "not pinned — ledger v3 is not deployed on this network yet",
+      theirs: "",
+    });
+  } else {
+    compared += 1;
+    const theirs = canonical[CANONICAL_LEDGER_V3_KEY];
+    const ok = ledgerPin === theirs;
+    if (!ok) failed = true;
+    rows.push({
+      ok,
+      contract: "ledger v3 pin",
+      segment,
+      mine: String(ledgerPin),
+      theirs: theirs ?? `no "${CANONICAL_LEDGER_V3_KEY}" in ${file}`,
     });
   }
 
@@ -320,6 +363,7 @@ const README_LABELS = [
   ["PaymentEscrow", "payment_escrow"],
   ["AgentRegistry", "agent_registry"],
   ["AttestationRegistry", "attestation_registry"],
+  ["ReputationLedger v3", "reputation_ledger_v3"],
   ["ReputationLedger", "reputation_ledger"],
   ["Asset SAC", "asset_sac"],
   ["USDC SAC", "usdc_sac"],
@@ -337,8 +381,8 @@ readmeLines.forEach((line, index) => {
   const named = README_LABELS.filter(([label]) =>
     new RegExp(`\\b${label}\\b`).test(line),
   );
-  // "PaymentEscrow v2" (and each v3 label) also contains "PaymentEscrow": the
-  // longer name wins. Labels are compiled unescaped, so none may hold a regex
+  // "PaymentEscrow v2" (and each v3 label) also contains "PaymentEscrow", and
+  // "ReputationLedger v3" contains "ReputationLedger": the longer name wins. Labels are compiled unescaped, so none may hold a regex
   // metacharacter such as a parenthesis.
   const labels = named.filter(
     ([label]) =>

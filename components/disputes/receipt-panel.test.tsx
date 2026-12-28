@@ -1458,3 +1458,114 @@ describe("ReceiptPanel — escrow v3 holds", () => {
     expect(text()).not.toContain("held payouts release");
   });
 });
+
+// ── ledger v3 ratings (S2-33) ─────────────────────────────────
+
+const pinnedLedgerV3Id = vi.hoisted(() =>
+  vi.fn<(network: string) => string | null>(() => null),
+);
+vi.mock("@/lib/reputation-v3-address", () => ({ pinnedLedgerV3Id }));
+
+describe("ReceiptPanel — ledger v3 ratings", () => {
+  const LEDGER = `C${"L".repeat(55)}`;
+  /** The pinned escrow v3 XLM instance (lib/escrow-v3-address.json). */
+  const ESCROW_XLM = "CDLGVMX3U3VPZOWYVPVGBIRYNRETV5W7J5WVXL2BDZSNXQAAVEHHB2NY";
+  const rated = (over: Partial<SettlementStepView> = {}) =>
+    step(0, {
+      hold_id_hex: "cd".repeat(32),
+      hold_state: "released",
+      rating: {
+        auto: { rating: 82, tx: "f".repeat(64) },
+        buyer: null,
+        rateable: true,
+      },
+      ...over,
+    });
+  const v3 = (rows: SettledView["steps"]) =>
+    settled(rows, {
+      window: CLOSED,
+      policy: {
+        credited_fraction: null,
+        funded_by: "escrow",
+        adjudicated_by: "arbiter",
+        max_refund_bps: 10_000,
+      },
+      escrowVersion: 3,
+      escrowContract: ESCROW_XLM,
+    });
+
+  function renderRated(view: SettledView) {
+    const rating = { signXdr: vi.fn(async (x: string) => x), onRated: vi.fn() };
+    render(
+      <ReceiptPanel
+        view={view}
+        onDispute={vi.fn()}
+        onConnect={vi.fn()}
+        escrowGeneration="v2"
+        rating={rating}
+      />,
+      { wrapper: Testnet },
+    );
+    return rating;
+  }
+
+  afterEach(() => pinnedLedgerV3Id.mockReset());
+
+  it("shows Orizon's automatic rating under the step's hold", async () => {
+    renderRated(v3([{ step: rated(), state: { kind: "window_closed" } }]));
+    expect(
+      await screen.findByText("Orizon's automatic rating: 82/100"),
+    ).toBeTruthy();
+  });
+
+  it("offers the payer the prompt once this build pins ledger v3", async () => {
+    pinnedLedgerV3Id.mockReturnValue(LEDGER);
+    renderRated(v3([{ step: rated(), state: { kind: "window_closed" } }]));
+    expect(
+      await screen.findByRole("group", { name: "Rate this step" }),
+    ).toBeTruthy();
+  });
+
+  it("offers no prompt while this build pins no ledger v3", async () => {
+    renderRated(v3([{ step: rated(), state: { kind: "window_closed" } }]));
+    // The prompt's chunk has loaded once the recorded rating is drawn.
+    await screen.findByText("Orizon's automatic rating: 82/100");
+    expect(screen.queryByRole("group", { name: "Rate this step" })).toBeNull();
+  });
+
+  // The dispute record can be ahead of the hold read beside it: an open or
+  // resolving dispute hides the prompt; a decided one does not.
+  it.each([
+    ["open", false],
+    ["resolving", false],
+    ["rejected", true],
+  ] as const)(
+    "with a dispute %s, offers the prompt: %s",
+    async (status, shown) => {
+      pinnedLedgerV3Id.mockReturnValue(LEDGER);
+      renderRated(
+        v3([
+          {
+            step: rated({ hold_state: "released" }),
+            state: disputed(dispute({ status, step_index: 0 })),
+          },
+        ]),
+      );
+      await screen.findByText("Orizon's automatic rating: 82/100");
+      expect(
+        screen.queryByRole("group", { name: "Rate this step" }) !== null,
+      ).toBe(shown);
+    },
+  );
+
+  it("draws no ratings on a v2 receipt", () => {
+    pinnedLedgerV3Id.mockReturnValue(LEDGER);
+    renderRated(
+      settled([{ step: rated(), state: { kind: "window_closed" } }], {
+        window: CLOSED,
+      }),
+    );
+    expect(text()).not.toContain("automatic rating");
+    expect(screen.queryByRole("group", { name: "Rate this step" })).toBeNull();
+  });
+});

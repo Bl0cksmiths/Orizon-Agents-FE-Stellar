@@ -42,6 +42,7 @@ import type {
   StepPayout,
 } from "@/lib/types";
 
+import type { RatedRun } from "@/lib/ratings";
 import type { ReasonUnlockStatus } from "@/lib/use-reason-unlock";
 
 import { ReasonUnlock } from "./reason-unlock";
@@ -67,6 +68,13 @@ const HoldStateLine = dynamic(
   { ssr: false },
 );
 
+// Its own chunk too: only a v3 step that carries ledger v3 ratings draws it,
+// and its signing flow loads later still, on the buyer's click.
+const RatingPrompt = dynamic(
+  () => import("./rating-prompt").then((m) => m.RatingPrompt),
+  { ssr: false },
+);
+
 /** The payer's offer to sign for their withheld words, as the page runs it. */
 export type ReasonUnlockControl = {
   status: ReasonUnlockStatus;
@@ -80,6 +88,7 @@ export function ReceiptPanel({
   onConnect,
   reasonUnlock = null,
   escrowGeneration,
+  rating = null,
 }: Readonly<{
   view: DisputePanelView;
   /**
@@ -103,6 +112,9 @@ export function ReceiptPanel({
    * drawn only when the view also says the payer's words were withheld.
    */
   reasonUnlock?: ReasonUnlockControl | null;
+  /** What a v3 step's rating prompt signs and re-reads with; null where the
+   *  page offers none. Recorded ratings are drawn either way. */
+  rating?: RatingControl | null;
 }>) {
   // Called before any early return: hooks run in the same order every render.
   const headingId = useId();
@@ -130,9 +142,16 @@ export function ReceiptPanel({
       onConnect={onConnect}
       reasonUnlock={reasonUnlock}
       generation={escrowGeneration}
+      rating={rating}
     />
   );
 }
+
+/** The wallet signer and the receipt re-read a v3 step's rating needs. */
+export type RatingControl = {
+  signXdr: (xdr: string) => Promise<string>;
+  onRated: () => void;
+};
 
 /**
  * No receipt yet — or none coming. Kept quiet on purpose: this sits above the
@@ -384,6 +403,7 @@ function SettledReceipt({
   onConnect,
   reasonUnlock,
   generation,
+  rating,
 }: Readonly<{
   view: SettledView;
   headingId: string;
@@ -392,6 +412,7 @@ function SettledReceipt({
   onDispute: (step: SettlementStepView) => void;
   onConnect: () => void;
   reasonUnlock: ReasonUnlockControl | null;
+  rating: RatingControl | null;
 }>) {
   const formatAmount = useFormatAmount();
   // "Settled 3h ago" is measured on the server's clock where the view carries
@@ -574,6 +595,11 @@ function SettledReceipt({
                     viewer={view.viewer}
                     nowMs={nowMs}
                     onDispute={onDispute}
+                    run={{
+                      payer: view.payer,
+                      escrow_contract: view.escrowContract ?? null,
+                    }}
+                    rating={rating}
                   />
                 ))}
               </ol>
@@ -684,6 +710,8 @@ function StepItem({
   viewer,
   nowMs,
   onDispute,
+  run,
+  rating,
 }: {
   step: SettlementStepView;
   state: StepDisputeState;
@@ -696,6 +724,9 @@ function StepItem({
   /** The receipt's clock, on the server's time where the view carries it. */
   nowMs: number;
   onDispute: (step: SettlementStepView) => void;
+  /** Who paid for the run and the escrow it settled on, for a rating. */
+  run: RatedRun;
+  rating: RatingControl | null;
 }) {
   const n = stepNumber(step);
   const name = agentLabel(step);
@@ -755,6 +786,21 @@ function StepItem({
         </div>
       </div>
       <StepDetail step={step} state={state} viewer={viewer} nowMs={nowMs} />
+      {/* Under the hold line's step: ledger v3 rates escrow v3 holds only. */}
+      {holds && rating !== null && step.rating && (
+        <RatingPrompt
+          settlement={run}
+          step={step}
+          viewer={viewer}
+          signXdr={rating.signXdr}
+          onRated={rating.onRated}
+          disputeOpen={
+            state.kind === "disputed" &&
+            (state.dispute.status === "open" ||
+              state.dispute.status === "resolving")
+          }
+        />
+      )}
     </li>
   );
 }
