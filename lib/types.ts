@@ -1515,6 +1515,12 @@ export type DisputePanelView =
       chargeTx: string | null;
       proofTx: string | null;
       policy: CreditPolicy;
+      /** The escrow generation this run settled on (`settlement.escrow_version`):
+       *  3 holds each step's payout and is disputed in the buyer's wallet.
+       *  Absent on a backend that predates it. */
+      escrowVersion?: number | null;
+      /** The escrow instance it settled on, when the backend says. */
+      escrowContract?: string | null;
       steps: {
         step: SettlementStepView;
         state: StepDisputeState;
