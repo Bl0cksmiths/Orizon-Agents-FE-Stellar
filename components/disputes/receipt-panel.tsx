@@ -22,7 +22,7 @@ import { KVRow } from "@/components/ui/kv-row";
 import { formatAge } from "@/components/ui/stale-badge";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StellarExpertLink } from "@/components/ui/stellar-link";
-import { agentLabel, formatCreditShare } from "@/lib/disputes";
+import { agentLabel, formatCreditShare, holdView } from "@/lib/disputes";
 import { useFormatAmount } from "./amount-asset";
 import {
   V1_CANNOT_SETTLE,
@@ -45,6 +45,7 @@ import type {
 import type { ReasonUnlockStatus } from "@/lib/use-reason-unlock";
 
 import { DisputeReceipt } from "./dispute-receipt";
+import { HoldStateLine } from "./hold-state";
 import { ReasonUnlock } from "./reason-unlock";
 import { WindowState, formatLocalTime } from "./window-state";
 
@@ -525,7 +526,11 @@ function SettledReceipt({
             <SealStatus seal={view.seal} kind={view.sealKind} />
           )}
 
-          <WindowState window={view.window} settledAtMs={view.settledAtMs} />
+          <WindowState
+            window={view.window}
+            settledAtMs={view.settledAtMs}
+            holds={view.escrowVersion === 3}
+          />
 
           {promptToConnect && <ConnectPrompt onConnect={onConnect} />}
 
@@ -556,6 +561,7 @@ function SettledReceipt({
                     step={step}
                     state={state}
                     payout={payout}
+                    holds={view.escrowVersion === 3}
                     viewer={view.viewer}
                     nowMs={nowMs}
                     onDispute={onDispute}
@@ -665,6 +671,7 @@ function StepItem({
   step,
   state,
   payout,
+  holds,
   viewer,
   nowMs,
   onDispute,
@@ -673,6 +680,9 @@ function StepItem({
   state: StepDisputeState;
   /** Escrow v2's word on this step's payout; absent on a v1 receipt. */
   payout?: StepPayout;
+  /** The run settled on escrow v3: each step's payout sits in its own hold,
+   *  and its line says where the hold stands in place of v2's payout. */
+  holds: boolean;
   viewer: DisputeViewer;
   /** The receipt's clock, on the server's time where the view carries it. */
   nowMs: number;
@@ -718,7 +728,20 @@ function StepItem({
                   : "yes"
             }
           />
-          {payout && <StepPayoutLine step={step} payout={payout} />}
+          {holds ? (
+            <HoldStateLine
+              hold={holdView(
+                step,
+                state.kind === "disputed" ? state.dispute : undefined,
+                nowMs,
+                viewer,
+              )}
+              viewer={viewer}
+              stepNumber={n}
+            />
+          ) : (
+            payout && <StepPayoutLine step={step} payout={payout} />
+          )}
           <StepAction step={step} state={state} onDispute={onDispute} />
         </div>
       </div>
