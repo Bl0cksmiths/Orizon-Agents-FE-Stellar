@@ -70,6 +70,25 @@ const LOOKS: Record<DisputeStatus, StatusLook> = {
     tone: "magenta",
     mark: { kind: "glyph", glyph: "✕" },
   },
+  // Escrow v3: the arbiter's `resolve` is on its way to the ledger. Live, in
+  // the amber of a refund in flight — the decision is made, and the money
+  // has not moved yet.
+  resolving: {
+    label: "Decision being recorded",
+    tone: "muted",
+    className: "bg-amber-400/10 text-amber-300 border-amber-400/40",
+    mark: {
+      kind: "live",
+      dotClassName: "bg-amber-300 shadow-[0_0_8px_#FCD34D]",
+    },
+  },
+  // Escrow v3's landed refund out of the held payout: the same success the
+  // v2 credit wears, under a label that says where it came from.
+  refunded: {
+    label: "Refunded from escrow",
+    tone: "success",
+    mark: { kind: "glyph", glyph: "✓" },
+  },
 };
 
 /** The buyer-facing words for a dispute's status. */
