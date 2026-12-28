@@ -359,6 +359,32 @@ export function disputePollMs(state: DisputePollState | null): number | null {
   );
 }
 
+/**
+ * The cadence while a dispute the buyer sent on chain has not reached the
+ * receipt (D-15): the in-flight ladder — `CREDIT_POLL_MS` for
+ * `PENDING_FAST_WAIT_MS`, then `ADJUDICATION_POLL_MS` until
+ * `PENDING_WAIT_MS` — from the moment it was sent. A submit whose answer was
+ * lost may have landed, and one that landed is recorded by the backend's
+ * hook, sweeper or ingester a little later; either way nothing the buyer does
+ * would read again when it does.
+ */
+export function sentDisputePollMs(waitedMs: number): number | null {
+  if (waitedMs < PENDING_FAST_WAIT_MS) return CREDIT_POLL_MS;
+  if (waitedMs < PENDING_WAIT_MS) return ADJUDICATION_POLL_MS;
+  return null;
+}
+
+/** Whether the receipt has yet to show a dispute sent on chain for this
+ *  step: its hold still reads `held`, and no dispute of this job is on it. */
+export function sentDisputeUnseen(
+  res: TaskDisputes,
+  stepIndex: number,
+): boolean {
+  const step = res.settlement?.steps.find((s) => s.step_index === stepIndex);
+  if (!step || step.hold_state !== "held") return false;
+  return !jobDisputes(res).some((d) => d.step_index === stepIndex);
+}
+
 /** The soonest of the cadences asked for; null when none asks. */
 function earliestOf(...cadences: (number | null)[]): number | null {
   const asked = cadences.filter((c): c is number => c !== null);
@@ -501,6 +527,12 @@ export type UseDisputePanelResult = {
   offsetMs: number;
   /** Fold a dispute the server returned into the view, without a read. */
   adopt: (dispute: Dispute) => void;
+  /**
+   * Escrow v3: the buyer sent `open_dispute` for this step — landed, or
+   * with its answer lost. The receipt is read on the in-flight ladder until
+   * it shows the dispute (`sentDisputePollMs`).
+   */
+  expectSentDispute: (stepIndex: number) => void;
 };
 
 /**
@@ -774,6 +806,16 @@ export function useDisputePanel(
     void load(target, doneRef.current);
   }, [target, address, state, load]);
 
+  const [sent, setSent] = useState<{
+    taskId: string;
+    stepIndex: number;
+    sinceMs: number;
+  } | null>(null);
+  const expectSentDispute = useCallback((stepIndex: number): void => {
+    const taskId = targetRef.current;
+    if (taskId !== null) setSent({ taskId, stepIndex, sinceMs: Date.now() });
+  }, []);
+
   const adopt = useCallback((dispute: Dispute): void => {
     const id = targetRef.current;
     if (id === null || dispute.task_id !== id) return;
@@ -828,15 +870,25 @@ export function useDisputePanel(
     movedAtMs === null ? null : Math.max(movedAtMs, attendedAtMs);
   const pendingAwaitedMs =
     pendingSinceMs === null ? 0 : Math.max(0, clockMs - pendingSinceMs);
-  const pollMs = disputePollMs(
-    snapshot === null
-      ? null
-      : {
-          res: snapshot.res,
-          doneAtRequest: snapshot.doneAtRequest,
-          awaitedMs,
-          pendingAwaitedMs,
-        },
+  const sentWaitMs =
+    sent !== null &&
+    sent.taskId === target &&
+    snapshot !== null &&
+    sentDisputeUnseen(snapshot.res, sent.stepIndex)
+      ? Math.max(0, clockMs - sent.sinceMs)
+      : null;
+  const pollMs = earliestOf(
+    disputePollMs(
+      snapshot === null
+        ? null
+        : {
+            res: snapshot.res,
+            doneAtRequest: snapshot.doneAtRequest,
+            awaitedMs,
+            pendingAwaitedMs,
+          },
+    ),
+    sentWaitMs === null ? null : sentDisputePollMs(sentWaitMs),
   );
   // The very condition that ends the poll, so a receipt says it stopped
   // reading exactly when it did: something is still moving, and nothing
@@ -1013,5 +1065,6 @@ export function useDisputePanel(
     refresh,
     offsetMs: snapshot?.offsetMs ?? 0,
     adopt,
+    expectSentDispute,
   };
 }

@@ -1074,6 +1074,12 @@ function stepState(
         };
   }
   if (!open) return { kind: "window_closed" };
+  // Escrow v3: only a hold still held can be disputed. One released, or
+  // disputed on chain before the record caught up (D-15), offers nothing;
+  // its hold line says where the payout stands.
+  if (isV3Settlement(settlement) && step.hold_state !== "held") {
+    return { kind: "view_only" };
+  }
   return viewer === "payer" ? { kind: "disputable" } : { kind: "view_only" };
 }
 

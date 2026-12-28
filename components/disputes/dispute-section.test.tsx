@@ -24,6 +24,7 @@ vi.mock("@/lib/use-dispute-panel", () => ({
     refresh: vi.fn(),
     offsetMs: 0,
     adopt: vi.fn(),
+    expectSentDispute: vi.fn(),
   }),
 }));
 vi.mock("@/lib/use-reason-unlock", () => ({

@@ -45,8 +45,6 @@ import type {
 import type { RatedRun } from "@/lib/ratings";
 import type { ReasonUnlockStatus } from "@/lib/use-reason-unlock";
 
-import { DisputeReceipt } from "./dispute-receipt";
-import { HoldStateLine } from "./hold-state";
 import { ReasonUnlock } from "./reason-unlock";
 import { WindowState, formatLocalTime } from "./window-state";
 
@@ -56,6 +54,17 @@ type SettledView = Extract<DisputePanelView, { kind: "settled" }>;
 // it, and the trace route sits at its first-load budget.
 const ReconciliationTable = dynamic(
   () => import("./reconciliation").then((m) => m.ReconciliationTable),
+  { ssr: false },
+);
+
+// Their own chunks too, for the same budget: a dispute's receipt is drawn
+// only on a disputed step, and a hold's line only on an escrow v3 run.
+const DisputeReceipt = dynamic(
+  () => import("./dispute-receipt").then((m) => m.DisputeReceipt),
+  { ssr: false },
+);
+const HoldStateLine = dynamic(
+  () => import("./hold-state").then((m) => m.HoldStateLine),
   { ssr: false },
 );
 

@@ -27,7 +27,6 @@
 import { defaultExplorerNetwork } from "@/components/ui/stellar-link";
 import { v1EscrowId } from "./contract-addresses";
 import { pinnedEscrowId } from "./escrow-address";
-import { pinnedEscrowV3Id } from "./escrow-v3-address";
 import type { StellarNetworkInfo } from "./types";
 
 export type EscrowGeneration = "v1" | "v2" | "unknown";
@@ -67,34 +66,3 @@ export function escrowGeneration(
  */
 export const V1_CANNOT_SETTLE =
   "On this deployment the escrow cannot yet complete a payment (a known defect; the fix is deployed separately), so a paid run reports its settlement as failed and nothing is charged.";
-
-/**
- * Whether NEW runs pay into escrow v3's 24-hour holds (S2-30): the backend
- * reports `escrow_version_for_new_runs === 3` AND the v3 instance it settles
- * on is this build's own pin. Only then may the plan card say each step's
- * share is held for a day before its operator is paid; any doubt keeps v2's
- * story, which stays true of the custody itself.
- *
- * Deliberately not a third `EscrowGeneration` (OD-S31-D): the generation is
- * the deployment's, and twelve surfaces read it, while a receipt keys on its
- * own run's `settlement.escrow_version`. `contracts.payment_escrow` stays the
- * v2 escrow after the flip, so `escrowGeneration` keeps answering `v2`.
- */
-export function holdsBackNewRuns(
-  network: StellarNetworkInfo | null | undefined,
-  pinnedV3: string | null,
-): boolean {
-  return (
-    network?.escrow_version_for_new_runs === 3 &&
-    pinnedV3 !== null &&
-    network.contracts.payment_escrow_v3_xlm === pinnedV3
-  );
-}
-
-/** `holdsBackNewRuns` for this build's own network and its XLM v3 pin, the
- *  instance new runs settle on. */
-export function newRunsHoldBack(
-  network: StellarNetworkInfo | null | undefined,
-): boolean {
-  return holdsBackNewRuns(network, pinnedEscrowV3Id(defaultExplorerNetwork));
-}

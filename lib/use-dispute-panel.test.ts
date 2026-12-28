@@ -43,6 +43,8 @@ import {
   disputePollMs,
   disputeTickMs,
   pendingKey,
+  sentDisputePollMs,
+  sentDisputeUnseen,
   useDisputePanel,
 } from "./use-dispute-panel";
 import { OUTAGE_MAX_RETRIES, OUTAGE_RETRY_BASE_MS } from "./use-outage-retry";
@@ -2900,5 +2902,40 @@ describe("disputePollMs — escrow v3 holds (D-12)", () => {
 
   it("leaves a v2 receipt's cadence as it was", () => {
     expect(pollFor(answer(4 * M))).toBeNull();
+  });
+});
+
+describe("a dispute sent on chain, not yet on the receipt (D-15)", () => {
+  it("is read on the in-flight ladder from when it was sent, then not at all", () => {
+    expect(sentDisputePollMs(0)).toBe(CREDIT_POLL_MS);
+    expect(sentDisputePollMs(PENDING_FAST_WAIT_MS)).toBe(ADJUDICATION_POLL_MS);
+    expect(sentDisputePollMs(PENDING_WAIT_MS)).toBeNull();
+  });
+
+  const v3 = (hold: string, disputes: Dispute[] = []): TaskDisputes => {
+    const res = answer(20 * H, { disputes });
+    const s = res.settlement as SettlementView;
+    return {
+      ...res,
+      settlement: {
+        ...s,
+        escrow_version: 3,
+        steps: s.steps.map((st) => ({
+          ...st,
+          hold_id_hex: "ab".repeat(32),
+          hold_state: hold,
+        })),
+      },
+    };
+  };
+
+  it("is unseen while the step's hold reads held and no dispute is on it", () => {
+    expect(sentDisputeUnseen(v3("held"), 1)).toBe(true);
+  });
+
+  it("is seen once the hold moves or the dispute is recorded", () => {
+    expect(sentDisputeUnseen(v3("disputed"), 1)).toBe(false);
+    expect(sentDisputeUnseen(v3("held", [dsp(1, "open")]), 1)).toBe(false);
+    expect(sentDisputeUnseen(v3("held"), 9)).toBe(false);
   });
 });

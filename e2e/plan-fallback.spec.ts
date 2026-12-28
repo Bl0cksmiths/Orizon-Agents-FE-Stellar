@@ -15,6 +15,7 @@
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { mockAuthorizeV2Confirmed } from "./authorize-fixtures";
 import { motionSettled } from "./motion-settled";
 import { mockApi, mockPlanExcluded, mockWallet } from "./mocks";
 import {
@@ -374,14 +375,17 @@ test.describe("plan card — a plan that expired before it ran", () => {
    *  expired, with the backend on `escrow`. */
   async function authorizeThenExpire(page: Page, escrow: "v1" | "v2") {
     await page.setViewportSize(LAPTOP);
-    await mockWallet(page);
+    // On v2 the card checks the build and holds the signature to its hash,
+    // so the wallet hands back the transaction it was given.
+    await mockWallet(page, { echoXdr: escrow === "v2" });
     await mockApi(page);
     await mockNetwork(page, escrow === "v2" ? mockEscrowV2Network : undefined);
     const asked = await mockDecomposeSequence(page, [
       mockPlanExcluded,
       mockPlanPlannerAnswered,
     ]);
-    await mockAuthorizeConfirmed(page);
+    if (escrow === "v2") await mockAuthorizeV2Confirmed(page);
+    else await mockAuthorizeConfirmed(page);
     await mockExecuteExpired(page);
     await page.goto("/app/orchestrator");
     await page

@@ -186,6 +186,15 @@ function renderPanel(
   return { ...utils, onDispute, onConnect };
 }
 
+/** Lets the panel's own lazy chunks — a dispute's receipt, a hold's line —
+ *  load and draw, as they do a moment after the panel itself. */
+async function drawn(): Promise<void> {
+  await act(async () => {
+    await import("./dispute-receipt");
+    await import("./hold-state");
+  });
+}
+
 function text(): string {
   return document.body.textContent ?? "";
 }
@@ -409,7 +418,7 @@ describe("ReceiptPanel — the step list", () => {
     expect(text()).not.toContain(`credits ${xlm(0.027)} if upheld`);
   });
 
-  it("shows a disputed step's status and never a second Dispute button", () => {
+  it("shows a disputed step's status and never a second Dispute button", async () => {
     renderPanel(
       settled([
         {
@@ -418,11 +427,12 @@ describe("ReceiptPanel — the step list", () => {
         },
       ]),
     );
+    await drawn();
     expect(text()).toContain("Refund in progress");
     expect(actionButtons()).toHaveLength(0);
   });
 
-  it("shows the buyer's own reason to the payer and nobody else", () => {
+  it("shows the buyer's own reason to the payer and nobody else", async () => {
     const reason = "The summary missed the second half of the brief.";
     const row = (viewer: DisputeViewer) =>
       settled(
@@ -431,16 +441,18 @@ describe("ReceiptPanel — the step list", () => {
       );
 
     renderPanel(row("payer"));
+    await drawn();
     expect(text()).toContain(reason);
     expect(text()).toMatch(/your reason/i);
     cleanup();
 
     renderPanel(row("other"));
+    await drawn();
     expect(text()).not.toContain(reason);
     expect(text()).not.toMatch(/your reason/i);
   });
 
-  it("links a credited dispute's refund transaction", () => {
+  it("links a credited dispute's refund transaction", async () => {
     const refund = "d".repeat(64);
     renderPanel(
       settled([
@@ -450,6 +462,7 @@ describe("ReceiptPanel — the step list", () => {
         },
       ]),
     );
+    await drawn();
     const hrefs = screen
       .getAllByRole("link")
       .map((a) => a.getAttribute("href") ?? "");
@@ -536,7 +549,7 @@ describe("ReceiptPanel — a disputed step's receipt", () => {
     updated_at: RESOLVED_AT,
   });
 
-  it("draws the receipt in the disputed step's row, with no dispute button", () => {
+  it("draws the receipt in the disputed step's row, with no dispute button", async () => {
     renderPanel(
       settled([
         {
@@ -546,6 +559,7 @@ describe("ReceiptPanel — a disputed step's receipt", () => {
         { step: step(1), state: { kind: "disputable" } },
       ]),
     );
+    await drawn();
     const [row, other] = screen.getAllByRole("listitem");
 
     const receipt = within(row).getByRole("group", {
@@ -572,8 +586,9 @@ describe("ReceiptPanel — a disputed step's receipt", () => {
     ).toBeTruthy();
   });
 
-  it("dates the receipt on the panel's server clock, not the device's", () => {
+  it("dates the receipt on the panel's server clock, not the device's", async () => {
     renderPanel(settled([{ step: step(0), state: disputed(dispute()) }]));
+    await drawn();
     // Raised a minute after settlement; the view is an hour in, so on the
     // server's clock the dispute is 59 minutes old — whatever this machine's
     // own clock says.
@@ -584,12 +599,13 @@ describe("ReceiptPanel — a disputed step's receipt", () => {
     );
   });
 
-  it("speaks to a non-payer as an onlooker, and never with the buyer's words", () => {
+  it("speaks to a non-payer as an onlooker, and never with the buyer's words", async () => {
     renderPanel(
       settled([{ step: step(0), state: disputed(credited, "other") }], {
         viewer: "other",
       }),
     );
+    await drawn();
     const receipt = screen.getByRole("group", { name: /dispute receipt/i });
     expect(receipt.textContent).toContain("credited to the payer's wallet");
     expect(receipt.textContent).not.toMatch(/\byour?\b/i);
@@ -1396,7 +1412,7 @@ describe("ReceiptPanel — escrow v3 holds", () => {
       ...over,
     });
 
-  it("shows each step's hold in place of v2's payout line", () => {
+  it("shows each step's hold in place of v2's payout line", async () => {
     renderPanel(
       v3([
         { step: held(0), state: { kind: "disputable" } },
@@ -1410,6 +1426,7 @@ describe("ReceiptPanel — escrow v3 holds", () => {
         },
       ]),
     );
+    await drawn();
     expect(text()).toContain("held in escrow until the window closes");
     expect(text()).toContain("released: 0.054 XLM paid to the operator");
   });
