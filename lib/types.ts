@@ -1481,7 +1481,13 @@ export type DisputeErrorCode =
   | "step_not_settled"
   | "nothing_was_charged"
   | "duplicate_dispute"
-  | "rate_limited";
+  | "rate_limited"
+  // Escrow v3's (S2-31): the step's hold is no longer held (already disputed
+  // or released); the run settled on v2, where the signed-message dispute
+  // applies; and this build pins no escrow it could hold the call to.
+  | "hold_not_held"
+  | "dispute_offchain"
+  | "escrow_unpinned";
 
 /**
  * Who is looking at a settled workflow. The page cannot tell a payer from
@@ -1559,6 +1565,12 @@ export type DisputePanelView =
       chargeTx: string | null;
       proofTx: string | null;
       policy: CreditPolicy;
+      /** The escrow generation this run settled on (`settlement.escrow_version`):
+       *  3 holds each step's payout and is disputed in the buyer's wallet.
+       *  Absent on a backend that predates it. */
+      escrowVersion?: number | null;
+      /** The escrow instance it settled on, when the backend says. */
+      escrowContract?: string | null;
       steps: {
         step: SettlementStepView;
         state: StepDisputeState;

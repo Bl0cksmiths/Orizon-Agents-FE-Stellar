@@ -3508,6 +3508,29 @@ describe("disputeView — escrow v3 windows", () => {
     expect(view.kind === "settled" && view.window.open).toBe(false);
   });
 
+  it("carries the run's escrow version and instance, which pick the dialog's path", () => {
+    const view = disputeView({
+      res: taskDisputes({ settlement: v3Settlement() }),
+      viewerAddress: PAYER,
+      workflowDone: true,
+      nowMs: CLOSES_AT * 1_000 - 3_600_000,
+      demo: false,
+    });
+    expect(view).toMatchObject({
+      kind: "settled",
+      escrowVersion: 3,
+      escrowContract: "C".padEnd(56, "A"),
+    });
+    const v2 = disputeView({
+      res: taskDisputes(),
+      viewerAddress: PAYER,
+      workflowDone: true,
+      nowMs: CLOSES_AT * 1_000 - 3_600_000,
+      demo: false,
+    });
+    expect(v2.kind === "settled" && "escrowVersion" in v2).toBe(false);
+  });
+
   it("leaves a v2 settlement's window open to its last second", () => {
     const view = disputeView({
       res: taskDisputes(),

@@ -201,9 +201,11 @@ function saveSession(s: StoredSession | null) {
 }
 
 /**
- * Ask the active wallet which network it is on. Not every wallet implements
- * getNetwork() (Albedo and Lobstr reject with code -3), so any failure or
- * malformed response resolves to null — "unknown", never a false alarm.
+ * Ask the active wallet which network it is on. Of the allowlisted wallets
+ * only Freighter implements getNetwork(): xBull, Albedo, LOBSTR, Hana and
+ * Rabet all reject it with code -3. So any failure or malformed response
+ * resolves to null — "unknown", never a false alarm — and a flow that signs
+ * for one network tells a non-Freighter buyer to check it themselves.
  */
 async function probeWalletNetwork(kit: Kit): Promise<NetworkDetails | null> {
   try {

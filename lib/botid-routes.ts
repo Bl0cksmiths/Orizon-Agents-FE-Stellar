@@ -28,6 +28,7 @@ export const BOTID_PROTECTED_ROUTES: readonly ProtectedRoute[] = [
   // Transactions the backend builds for a wallet to sign, and their submit.
   { path: "/api/stellar/build/authorize", method: "POST" },
   { path: "/api/stellar/build/reclaim", method: "POST" },
+  { path: "/api/stellar/build/open-dispute", method: "POST" },
   { path: "/api/stellar/build/register-agent", method: "POST" },
   { path: "/api/stellar/build/update-price", method: "POST" },
   { path: "/api/stellar/build/set-active", method: "POST" },

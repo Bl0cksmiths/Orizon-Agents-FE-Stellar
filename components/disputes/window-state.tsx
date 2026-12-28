@@ -33,11 +33,18 @@ export { formatLocalTime };
 export function WindowState({
   window: win,
   settledAtMs,
+  holds = false,
   className,
 }: {
   window: DisputeWindow;
   /** Epoch ms, server clock — where the window started, for the gauge. */
   settledAtMs: number;
+  /**
+   * Escrow v3: each step's payout is held until the window closes and then
+   * released to its operator, so the countdown says so — it is the one
+   * countdown for every hold of the run (D-11).
+   */
+  holds?: boolean;
   className?: string;
 }) {
   const { remainingMs } = win;
@@ -62,7 +69,7 @@ export function WindowState({
           its text changing in place is what makes the close announced. */}
       <p role="status" className="sr-only">
         {win.open
-          ? `Dispute window open until ${closesAt}.`
+          ? `Dispute window open until ${closesAt}.${holds ? " Held payouts are released to their operators then, unless disputed." : ""}`
           : `The dispute window closed on ${closesAt}.`}
       </p>
 
@@ -93,7 +100,10 @@ export function WindowState({
             aria-hidden="true"
             className="mt-2 font-mono text-[11px] text-muted"
           >
-            closes <time dateTime={closesAtIso}>{closesAt}</time>
+            {holds
+              ? "closes, and held payouts release to their operators, "
+              : "closes "}
+            <time dateTime={closesAtIso}>{closesAt}</time>
           </p>
         </>
       ) : (
