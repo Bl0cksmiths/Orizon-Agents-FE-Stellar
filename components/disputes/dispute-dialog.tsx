@@ -105,12 +105,13 @@ export type DisputeDialogProps = {
   /** Called once, with the stored dispute, when the backend accepts it. */
   onSubmitted: (dispute: Dispute) => void;
   /**
-   * Escrow v3 (S2-31): called once the buyer's own `open_dispute` landed on
-   * Stellar, with its hash. The backend records the dispute off the landed
-   * call, so there is no stored dispute to hand over yet: the page re-reads
-   * the receipt, where the step turns disputed.
+   * Escrow v3 (S2-31): called once the buyer's own `open_dispute` was sent
+   * for this step — landed, or with its answer lost, when it may have landed
+   * all the same (D-15). The backend records the dispute off the landed
+   * call, so there is no stored dispute to hand over: the page reads the
+   * receipt until the step shows it.
    */
-  onOpenedOnChain?: (hash: string) => void;
+  onSentOnChain?: (stepIndex: number) => void;
   /**
    * Where focus goes when this closes and the Dispute button it was opened
    * from is no longer on the page — which is the HAPPY path: raising a
@@ -671,7 +672,7 @@ function DisputeForm({
   settlement,
   onClose,
   onSubmitted,
-  onOpenedOnChain,
+  onSentOnChain,
   returnFocusRef,
   windowOpen,
   offsetMs,
@@ -917,11 +918,12 @@ function DisputeForm({
         return;
       case "submit_error":
         setState({ kind: "error", failure: SUBMIT_LOST });
+        onSentOnChain?.(prepared.stepIndex);
         return;
       case "settled":
         if (out.outcome.ok) {
           setState({ kind: "opened", hash: out.outcome.hash });
-          onOpenedOnChain?.(out.outcome.hash);
+          onSentOnChain?.(prepared.stepIndex);
           return;
         }
         setState({
