@@ -392,3 +392,65 @@ export async function assertSameTransaction(
     );
   }
 }
+
+const NONCE_HEX = /^[0-9a-f]{32}$/i;
+
+/**
+ * The id escrow v3's `authorize` gives `(payer, client_nonce)`:
+ * `sha256(ScVal::Address(payer) XDR ‖ client_nonce)`, the contract's own
+ * derivation (44 bytes of payer XDR for a G-address). Computed here from the
+ * decoded call, so the id this browser remembers for reclaim is neither the
+ * backend's word nor a proxy's, and must still equal both the build's
+ * `auth_id_hex` and what the chain returned.
+ */
+export async function authIdFor(
+  payer: string,
+  clientNonceHex: string,
+): Promise<string> {
+  if (!NONCE_HEX.test(clientNonceHex)) {
+    throw new Error("client nonce must be 16 bytes of hex");
+  }
+  const sdk = await loadSdk();
+  const payerXdr = new sdk.Address(payer).toScVal().toXDR();
+  const nonce = Uint8Array.from(clientNonceHex.match(/../g) ?? [], (pair) =>
+    parseInt(pair, 16),
+  );
+  const pre = new Uint8Array(payerXdr.length + nonce.length);
+  pre.set(payerXdr, 0);
+  pre.set(nonce, payerXdr.length);
+  return sha256Hex(pre);
+}
+
+/**
+ * SHA-256 of `data` as hex, through Web Crypto: the reason hash a buyer's
+ * `open_dispute` carries is taken over the UTF-8 of the words on screen, and
+ * the auth id over its preimage. Needs a secure context — HTTPS or
+ * localhost — as every page that signs already is.
+ */
+export async function sha256Hex(
+  data: string | Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  const bytes =
+    typeof data === "string"
+      ? Uint8Array.from(new TextEncoder().encode(data))
+      : data;
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return hexOf(new Uint8Array(digest));
+}
+
+/** A classic asset an escrow's token wraps: `null` for native XLM. */
+export type SacAsset = { code: string; issuer: string } | null;
+
+/**
+ * The Stellar Asset Contract that wraps `asset` on this build's network,
+ * derived locally (`Asset.contractId`) — never taken from the backend's
+ * `asset_sac`, which is the word the guard exists not to trust.
+ */
+export async function sacContractId(asset: SacAsset): Promise<string> {
+  const sdk = await loadSdk();
+  const classic =
+    asset === null
+      ? sdk.Asset.native()
+      : new sdk.Asset(asset.code, asset.issuer);
+  return classic.contractId(NETWORK_PASSPHRASE);
+}
