@@ -1173,6 +1173,7 @@ describe("buildRegisterAgent", () => {
 describe("buildRate", () => {
   const body = {
     payer: "GBVN3FUM3TPMZXNSBMEGBLYBM2QFGXN7QCZL4TWZ5PJ7V36E",
+    escrow_contract: `C${"E".repeat(55)}`,
     hold_id_hex: "ab".repeat(32),
     rating: 80,
   };
