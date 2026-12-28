@@ -809,7 +809,14 @@ export function isAuthorizeBuild(v: unknown): v is AuthorizeBuild {
   return (
     isRecord(v) &&
     isStr(v.xdr) &&
-    (v.expires_at === undefined || isNum(v.expires_at))
+    (v.expires_at === undefined || isNum(v.expires_at)) &&
+    // Escrow v3's (S2-30), typed whenever sent: the version picks which pin
+    // the transaction is held to, and a v3 auth id is exactly 32 bytes.
+    (v.escrow_version === undefined ||
+      (isNum(v.escrow_version) && Number.isInteger(v.escrow_version))) &&
+    isOptionalStr(v.escrow_contract) &&
+    (v.auth_id_hex === undefined ||
+      (isStr(v.auth_id_hex) && /^[0-9a-f]{64}$/.test(v.auth_id_hex)))
   );
 }
 
