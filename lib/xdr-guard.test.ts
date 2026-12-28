@@ -28,6 +28,7 @@ import {
   feeBumpXdr,
   openDisputeArgs,
   openDisputeXdr,
+  signedXdr,
   sourceAccountAuth,
 } from "@/e2e/fixtures/xdr";
 import { NETWORK_PASSPHRASE } from "./env";
@@ -36,6 +37,9 @@ import {
   FEE_CAPS,
   XdrMismatch,
   assertInvocation,
+  assertSameTransaction,
+  authIdFor,
+  sacContractId,
   type ArgCheck,
   type ExpectedCall,
 } from "./xdr-guard";
@@ -530,5 +534,69 @@ describe("assertInvocation — authorize with its custody transfer", () => {
         call({ kind: "symbol", value: PAYER }),
       ),
     ).toBe("wrong_arg");
+  });
+});
+
+describe("assertSameTransaction", () => {
+  it("accepts the checked transaction once the wallet signed it", async () => {
+    const built = openDisputeXdr(dispute);
+    const { hashHex } = await assertInvocation(built, disputeExpect(), NOW_S);
+    const signed = signedXdr(built, Keypair.random());
+    await expect(assertSameTransaction(signed, hashHex)).resolves.toBe(
+      undefined,
+    );
+  });
+
+  it("refuses a signed transaction whose body differs from the checked one", async () => {
+    const { hashHex } = await assertInvocation(
+      openDisputeXdr(dispute),
+      disputeExpect(),
+      NOW_S,
+    );
+    const other = signedXdr(
+      openDisputeXdr(dispute, { fee: 100_001 }),
+      Keypair.random(),
+    );
+    await expect(assertSameTransaction(other, hashHex)).rejects.toMatchObject({
+      code: "signed_mismatch",
+    });
+  });
+
+  it("refuses an unreadable or fee-bumped answer from the wallet", async () => {
+    const built = openDisputeXdr(dispute);
+    const { hashHex } = await assertInvocation(built, disputeExpect(), NOW_S);
+    await expect(
+      assertSameTransaction("garbage", hashHex),
+    ).rejects.toMatchObject({ code: "undecodable" });
+    await expect(
+      assertSameTransaction(feeBumpXdr(built, Keypair.random()), hashHex),
+    ).rejects.toMatchObject({ code: "fee_bump" });
+  });
+});
+
+describe("authIdFor", () => {
+  it("derives the contract's golden auth id: sha256(payer ScVal XDR ‖ nonce)", async () => {
+    expect(
+      await authIdFor(
+        "GA7AI5TAJEZA27I666DSJC4MUJYBEWUYNNZWPU7R2ONA7IZQVO6R5OQV",
+        "11".repeat(16),
+      ),
+    ).toBe("69674817df02349835cafafe3a53ff863ae97c1e0a59806f640afd69d919f958");
+  });
+
+  it("refuses a nonce that is not 16 bytes of hex", async () => {
+    await expect(authIdFor(PAYER, "11".repeat(15))).rejects.toThrow(/nonce/);
+  });
+});
+
+describe("sacContractId", () => {
+  it("derives the native and Circle USDC SACs on this network", async () => {
+    expect(await sacContractId(null)).toBe(NATIVE_SAC);
+    expect(
+      await sacContractId({
+        code: "USDC",
+        issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      }),
+    ).toBe("CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
   });
 });
