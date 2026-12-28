@@ -382,6 +382,7 @@ test("names the contracts the backend reports only once configured", () => {
     "payment_escrow_v3_xlm",
     "payment_escrow_v3_usdc",
     "usdc_sac",
+    "reputation_ledger_v3",
   ]);
   assert.ok(Object.isFrozen(ROLLOUT_KEYS));
 });
