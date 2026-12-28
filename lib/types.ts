@@ -1029,14 +1029,33 @@ export type DisputeStatus =
  * The terms a dispute is raised under. Served by the backend rather than
  * written into the UI, so the buyer is shown the policy actually in force —
  * and shown it BEFORE they commit (story 4.05's product rule).
+ *
+ * Two shapes, told apart by `funded_by`: escrow v2's platform credit, and
+ * escrow v3's held payout, refunded in the share the arbiter decides.
  */
-export type CreditPolicy = {
+export type CreditPolicy = PlatformCreditPolicy | EscrowCreditPolicy;
+
+/** Escrow v2: the platform credits a fixed share from its own wallet. */
+export type PlatformCreditPolicy = {
   /** Share of a disputed step's charge credited if upheld, from 0 to 1. */
   credited_fraction: number;
   /** Who pays the credit: the platform, never clawed back from the agent. */
   funded_by: "platform";
   /** Who decides: the platform. There is no on-chain arbitration. */
   adjudicated_by: "platform";
+};
+
+/** Escrow v3 (S2-30): the step's payout is held in escrow, and the refund
+ *  comes out of it in the share the arbiter's `resolve` names. */
+export type EscrowCreditPolicy = {
+  /** No fixed share: the arbiter decides it, up to `max_refund_bps`. */
+  credited_fraction: null;
+  /** Who pays the refund: the held payout itself, on chain. */
+  funded_by: "escrow";
+  /** Who decides: the escrow's arbiter key, by `resolve`. */
+  adjudicated_by: "arbiter";
+  /** The largest share the arbiter may refund, in basis points. */
+  max_refund_bps: number;
 };
 
 /**
