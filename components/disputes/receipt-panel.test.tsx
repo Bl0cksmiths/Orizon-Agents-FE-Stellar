@@ -1373,3 +1373,71 @@ describe("ReceiptPanel · who each payout went to", () => {
     ).toBeTruthy();
   });
 });
+
+describe("ReceiptPanel — escrow v3 holds", () => {
+  const ESCROW: CreditPolicy = {
+    credited_fraction: null,
+    funded_by: "escrow",
+    adjudicated_by: "arbiter",
+    max_refund_bps: 10_000,
+  };
+  const held = (i: number, over: Partial<SettlementStepView> = {}) =>
+    step(i, {
+      hold_id_hex: `${"ab".repeat(31)}0${i}`,
+      hold_state: "held",
+      release_after: CLOSES_AT / 1000,
+      ...over,
+    });
+  const v3 = (rows: SettledView["steps"], over: Partial<SettledView> = {}) =>
+    settled(rows, {
+      policy: ESCROW,
+      escrowVersion: 3,
+      escrowContract: `C${"A".repeat(55)}`,
+      ...over,
+    });
+
+  it("shows each step's hold in place of v2's payout line", () => {
+    renderPanel(
+      v3([
+        { step: held(0), state: { kind: "disputable" } },
+        {
+          step: held(1, {
+            hold_state: "released",
+            release_tx: "e".repeat(64),
+            paid_out: { stroops: "540000", display: "0.054 XLM" },
+          }),
+          state: { kind: "window_closed" },
+        },
+      ]),
+    );
+    expect(text()).toContain("held in escrow until the window closes");
+    expect(text()).toContain("released: 0.054 XLM paid to the operator");
+  });
+
+  it("keeps one countdown, worded for the holds", () => {
+    renderPanel(v3([{ step: held(0), state: { kind: "disputable" } }]));
+    expect(text()).toContain("held payouts release to their operators");
+    const countdown = formatRemaining(23 * HOUR);
+    expect(text().split(countdown)).toHaveLength(2);
+  });
+
+  it("offers the Dispute action to the payer alone", () => {
+    renderPanel(v3([{ step: held(0), state: { kind: "disputable" } }]));
+    expect(actionButtons().map((b) => b.textContent)).toEqual([
+      expect.stringMatching(/dispute/i),
+    ]);
+    cleanup();
+    renderPanel(
+      v3([{ step: held(0), state: { kind: "view_only" } }], {
+        viewer: "other",
+      }),
+    );
+    expect(actionButtons()).toEqual([]);
+  });
+
+  it("reads a v2 receipt exactly as before", () => {
+    renderPanel(settled([{ step: step(0), state: { kind: "disputable" } }]));
+    expect(text()).not.toContain("held in escrow");
+    expect(text()).not.toContain("held payouts release");
+  });
+});
