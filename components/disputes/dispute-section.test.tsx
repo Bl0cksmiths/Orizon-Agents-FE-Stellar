@@ -194,7 +194,7 @@ describe("DisputeSection — the rating prompt", () => {
 
   afterEach(() => pinnedLedgerV3Id.mockReset());
 
-  it("offers the payer a rating on a v3 receipt, signed by their wallet", () => {
+  it("offers the payer a rating on a v3 receipt, signed by their wallet", async () => {
     pinnedLedgerV3Id.mockReturnValue(`C${"L".repeat(55)}`);
     panel.view = rateable;
     render(
@@ -205,7 +205,9 @@ describe("DisputeSection — the rating prompt", () => {
         escrowGeneration="v2"
       />,
     );
-    expect(prompt()).toBeTruthy();
+    expect(
+      await screen.findByRole("group", { name: "Rate this step" }),
+    ).toBeTruthy();
   });
 
   it("offers none on the demo's receipt", () => {
