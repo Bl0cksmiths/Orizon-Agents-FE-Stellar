@@ -2117,3 +2117,33 @@ describe("ExecutionPlan · the payment checked before the wallet opens", () => {
     expect(api.execute.mock.calls[0][1].auth_id_hex).toBe("01".repeat(16));
   });
 });
+
+describe("ExecutionPlan · new runs held back on escrow v3", () => {
+  it("says each step's share is held 24 hours once new runs go to the pinned v3", async () => {
+    escrowPin.value = V2_ESCROW_ID;
+    api.getStellarNetwork.mockResolvedValue({
+      ...TESTNET,
+      escrow_version_for_new_runs: 3,
+      contracts: {
+        payment_escrow: V2_ESCROW_ID,
+        payment_escrow_v3_xlm:
+          "CDLGVMX3U3VPZOWYVPVGBIRYNRETV5W7J5WVXL2BDZSNXQAAVEHHB2NY",
+      },
+    });
+    const { container } = render(<ExecutionPlan plan={plan()} />);
+    await waitFor(() =>
+      expect(container.textContent).toContain("held for 24 hours"),
+    );
+  });
+
+  it("keeps v2's sentence before the flip", async () => {
+    onEscrowV2();
+    const { container } = render(<ExecutionPlan plan={plan()} />);
+    await waitFor(() =>
+      expect(container.textContent).toContain(
+        "Delivered steps are paid from it",
+      ),
+    );
+    expect(container.textContent).not.toContain("held for 24 hours");
+  });
+});
