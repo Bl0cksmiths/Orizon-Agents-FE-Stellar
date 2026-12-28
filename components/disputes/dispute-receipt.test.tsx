@@ -144,6 +144,8 @@ describe("DisputeReceipt — the header, in every state", () => {
     crediting: "Refund in progress",
     credited: "Refunded",
     rejected: "Rejected",
+    resolving: "Decision being recorded",
+    refunded: "Refunded from escrow",
   };
 
   it.each(STATUSES)("names %s with the shared status badge", (status) => {

@@ -598,10 +598,13 @@ function ConnectPrompt({ onConnect }: { onConnect: () => void }) {
 // cannot reach the buyer without someone writing down what it means for them.
 const FUNDED_BY: Record<CreditPolicy["funded_by"], string> = {
   platform: "paid by the platform and never clawed back from the agent",
+  escrow: "returned out of the step's payout held in escrow",
 };
 const ADJUDICATED_BY: Record<CreditPolicy["adjudicated_by"], string> = {
   platform:
     "The platform decides each dispute; there is no on-chain arbitration.",
+  arbiter:
+    "An arbiter decides each dispute on Stellar, and the escrow contract moves the money.",
 };
 
 /**
@@ -620,10 +623,18 @@ function CreditTerms({ policy }: { policy: CreditPolicy }) {
       <span className="font-mono text-[10px] uppercase tracking-widest text-cyan">
         terms ·{" "}
       </span>
-      {/* A policy that credits nothing is stated as nothing — the form says
-          it the same way — never as "0%" of a charge, which reads as a
-          figure still owed. */}
-      {policy.credited_fraction > 0 ? (
+      {/* Escrow v3 has no fixed share: the payout is still held, and the
+          arbiter decides how much of it comes back, up to the cap. A policy
+          that credits nothing is stated as nothing — the form says it the
+          same way — never as "0%" of a charge, which reads as a figure
+          still owed. */}
+      {policy.credited_fraction === null ? (
+        <>
+          A disputed step&apos;s payout stays in escrow until the arbiter
+          decides; up to {formatCreditShare(policy.max_refund_bps / 10_000)} of
+          it can come back to you, {FUNDED_BY[policy.funded_by]}.
+        </>
+      ) : policy.credited_fraction > 0 ? (
         <>
           An upheld dispute credits{" "}
           {formatCreditShare(policy.credited_fraction)} of that step&apos;s

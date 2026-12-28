@@ -756,7 +756,18 @@ export type SubmitResult = {
   return_value: unknown;
   diagnostic?: string;
   explorer?: string;
+  /**
+   * What the backend adopted from the landed transaction (S2-30's submit
+   * hooks): `{kind: "dispute", dispute_id}` once a buyer's `open_dispute` is
+   * on record. Additive and best-effort — absent when no hook ran or it ran
+   * out of time, and the receipt's next read says the same thing.
+   */
+  recorded?: SubmitRecorded | null;
 };
+
+/** One on-chain action the backend recorded off a submit. An open `kind`:
+ *  one this build does not know is ignored. */
+export type SubmitRecorded = { kind: string; dispute_id?: string | null };
 
 /** Response of GET /api/stellar/network — network meta + deployed contract ids. */
 export type StellarNetworkInfo = {
@@ -998,21 +1009,53 @@ export type SettlementRemainder =
   | { kind: "held" }
   | { kind: "unreported" };
 
+/**
+ * Where a dispute stands. The first five are escrow v2's, decided by the
+ * platform and refunded from its own wallet. `resolving` and `refunded` are
+ * escrow v3's (S2-30): the arbiter's `resolve` is in flight, then landed with
+ * a share of the held payout returned to the buyer. A v3 dispute resolved
+ * with nothing refunded is `rejected`, as on v2.
+ */
 export type DisputeStatus =
-  "open" | "upheld" | "crediting" | "credited" | "rejected";
+  | "open"
+  | "upheld"
+  | "crediting"
+  | "credited"
+  | "rejected"
+  | "resolving"
+  | "refunded";
 
 /**
  * The terms a dispute is raised under. Served by the backend rather than
  * written into the UI, so the buyer is shown the policy actually in force —
  * and shown it BEFORE they commit (story 4.05's product rule).
+ *
+ * Two shapes, told apart by `funded_by`: escrow v2's platform credit, and
+ * escrow v3's held payout, refunded in the share the arbiter decides.
  */
-export type CreditPolicy = {
+export type CreditPolicy = PlatformCreditPolicy | EscrowCreditPolicy;
+
+/** Escrow v2: the platform credits a fixed share from its own wallet. */
+export type PlatformCreditPolicy = {
   /** Share of a disputed step's charge credited if upheld, from 0 to 1. */
   credited_fraction: number;
   /** Who pays the credit: the platform, never clawed back from the agent. */
   funded_by: "platform";
   /** Who decides: the platform. There is no on-chain arbitration. */
   adjudicated_by: "platform";
+};
+
+/** Escrow v3 (S2-30): the step's payout is held in escrow, and the refund
+ *  comes out of it in the share the arbiter's `resolve` names. */
+export type EscrowCreditPolicy = {
+  /** No fixed share: the arbiter decides it, up to `max_refund_bps`. */
+  credited_fraction: null;
+  /** Who pays the refund: the held payout itself, on chain. */
+  funded_by: "escrow";
+  /** Who decides: the escrow's arbiter key, by `resolve`. */
+  adjudicated_by: "arbiter";
+  /** The largest share the arbiter may refund, in basis points. */
+  max_refund_bps: number;
 };
 
 /**
@@ -1081,6 +1124,34 @@ export type SettlementStepView = {
    *  agent's payee — or an operator's wallet. Any string on the wire: one
    *  this build does not know claims neither. */
   payee_role?: string | null;
+  // Escrow v3's hold, per step (S2-30). OPTIONAL like every field above it
+  // that a shape gained later, and absent on a v1 or v2 settlement: escrow v3
+  // pays a step into a hold that releases to its operator 24 hours after the
+  // settle, unless the buyer disputes it first.
+  /** The hold's id on the escrow (32 bytes, hex). A value that is not 64 hex
+   *  is no v3 hold, and the step is drawn on v2's terms. */
+  hold_id_hex?: string | null;
+  /** The hold's state on chain as the backend last read it: `held`,
+   *  `disputed`, `released` or `resolved`. An open string: one this build
+   *  does not know reads as unknown, never as released. */
+  hold_state?: string | null;
+  /** When anyone may release the hold, in epoch seconds on the ledger's
+   *  clock. A dispute must land strictly before it. */
+  release_after?: number | null;
+  /** The transaction that released the hold to the operator. */
+  release_tx?: string | null;
+  /** The buyer's `open_dispute` transaction. */
+  dispute_tx?: string | null;
+  /** The arbiter's `resolve` transaction. */
+  resolve_tx?: string | null;
+  /** The share of the hold the arbiter refunded, in basis points (0–10000). */
+  refund_bps?: number | null;
+  /** What the hold holds: the step's payout, in escrow. */
+  held?: WireAmount | null;
+  /** What the resolve returned to the buyer. */
+  refund?: WireAmount | null;
+  /** What reached the operator: by release, or the resolve's remainder. */
+  paid_out?: WireAmount | null;
 };
 
 /** One exact amount on the wire (`money.Amount`): integer stroops, and the
@@ -1126,6 +1197,15 @@ export type SettlementView = {
   asset?: PlanAsset | null;
   /** The run's money in total, reconciled. Absent from older backends. */
   totals?: SettlementTotals | null;
+  /**
+   * The escrow generation THIS run settled on (S2-30): 3 for a settle into
+   * per-step holds, 2 for escrow v2's direct payouts. Per run, never per
+   * deployment — a v2 run finishes on v2 after new runs move to v3. Absent or
+   * null is a backend that predates it, read as v2.
+   */
+  escrow_version?: number | null;
+  /** The escrow contract the run settled on (C…). */
+  escrow_contract?: string | null;
 };
 
 /** One buyer's dispute of one settled step. */
@@ -1188,6 +1268,23 @@ export type Dispute = {
    * grant, which offers the payer no way to read them back.
    */
   reason_withheld?: boolean;
+  // Escrow v3's dispute (S2-30): opened on chain by the buyer's own
+  // `open_dispute`, decided by the arbiter's `resolve`. OPTIONAL, and absent
+  // on every v2 dispute.
+  /** The escrow generation the disputed step settled on. */
+  escrow_version?: number | null;
+  /** The disputed hold (32 bytes, hex). */
+  hold_id_hex?: string | null;
+  /** The buyer's `open_dispute` transaction. */
+  open_tx?: string | null;
+  /** The arbiter's `resolve` transaction, once sent. */
+  resolve_tx?: string | null;
+  /** The share of the hold refunded, in basis points (0–10000). */
+  refund_bps?: number | null;
+  /** What the resolve returned to the buyer. */
+  refund?: WireAmount | null;
+  /** What the resolve paid the operator. */
+  paid?: WireAmount | null;
 };
 
 /**

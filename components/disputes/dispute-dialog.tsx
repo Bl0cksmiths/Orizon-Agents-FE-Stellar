@@ -458,6 +458,8 @@ function fundedByLine(funder: CreditPolicy["funded_by"]): string {
   switch (funder) {
     case "platform":
       return "The platform pays the credit. Nothing is clawed back from the agent.";
+    case "escrow":
+      return "The refund comes out of this step's payout, which stays held in escrow until the dispute is decided.";
     default: {
       const unhandled: never = funder;
       return unhandled;
@@ -469,6 +471,8 @@ function adjudicatedByLine(judge: CreditPolicy["adjudicated_by"]): string {
   switch (judge) {
     case "platform":
       return "The platform reviews the dispute and decides. There is no on-chain arbitration.";
+    case "arbiter":
+      return "An arbiter reviews the dispute and decides the refund's share on Stellar; the escrow contract moves the money.";
     default: {
       const unhandled: never = judge;
       return unhandled;
@@ -482,9 +486,11 @@ function adjudicatedByLine(judge: CreditPolicy["adjudicated_by"]): string {
  */
 function creditTerms(policy: CreditPolicy): string[] {
   const credit =
-    policy.credited_fraction > 0
-      ? `An upheld dispute credits ${formatCreditShare(policy.credited_fraction)} of this step's charge back to the wallet that paid.`
-      : "Under the current terms an upheld dispute credits nothing back.";
+    policy.credited_fraction === null
+      ? `The arbiter can refund up to ${formatCreditShare(policy.max_refund_bps / 10_000)} of this step's payout to the wallet that paid.`
+      : policy.credited_fraction > 0
+        ? `An upheld dispute credits ${formatCreditShare(policy.credited_fraction)} of this step's charge back to the wallet that paid.`
+        : "Under the current terms an upheld dispute credits nothing back.";
   return [
     credit,
     fundedByLine(policy.funded_by),

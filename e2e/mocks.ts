@@ -1,10 +1,10 @@
 import type { Page, Request, Route } from "@playwright/test";
 import type {
-  CreditPolicy,
   DecomposeResponse,
   Dispute,
   DisputeStatus,
   OpenDisputeReq,
+  PlatformCreditPolicy,
   ReputationBatch,
   SettlementStepView,
   SettlementView,
@@ -1915,7 +1915,7 @@ export const mockDisputeJobIdHex = "7c2e9b41d05a4f38a6e1b9c3d7f20a58";
  * half is used here so a "50%" in the form can only have come from the policy
  * it was served, never from copy that hard-codes a full refund.
  */
-export const mockCreditPolicy: CreditPolicy = {
+export const mockCreditPolicy: PlatformCreditPolicy = {
   credited_fraction: 0.5,
   funded_by: "platform",
   adjudicated_by: "platform",

@@ -661,6 +661,8 @@ test.describe("dispute statuses as the browser draws them", () => {
     crediting: "Refund in progress",
     credited: "Refunded",
     rejected: "Rejected",
+    resolving: "Decision being recorded",
+    refunded: "Refunded from escrow",
   };
   /** What a confirmed transaction (cyan) and a refund (emerald) wear. */
   const CYAN = "rgb(0, 255, 209)";

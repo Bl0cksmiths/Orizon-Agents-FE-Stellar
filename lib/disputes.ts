@@ -186,19 +186,34 @@ const DISPUTE_STATUSES: ReadonlySet<string> = new Set([
   "crediting",
   "credited",
   "rejected",
+  "resolving",
+  "refunded",
 ] satisfies Dispute["status"][]);
 
 /** The policy is shown to the buyer as the terms they dispute under, so a
  * value the copy cannot state truthfully is refused rather than drawn: the
- * literals are checked exactly, and the fraction must be one. */
+ * literals are checked exactly, and they must belong together. Escrow v2's
+ * platform credit carries a fraction; escrow v3's held payout carries none
+ * — the arbiter decides the share — and states the most it may refund. A
+ * mix of the two is neither, and the settlement carrying it is refused. */
 function isCreditPolicy(v: unknown): v is CreditPolicy {
+  if (!isRecord(v)) return false;
+  if (v.funded_by === "platform") {
+    return (
+      isNum(v.credited_fraction) &&
+      v.credited_fraction >= 0 &&
+      v.credited_fraction <= 1 &&
+      v.adjudicated_by === "platform"
+    );
+  }
   return (
-    isRecord(v) &&
-    isNum(v.credited_fraction) &&
-    v.credited_fraction >= 0 &&
-    v.credited_fraction <= 1 &&
-    v.funded_by === "platform" &&
-    v.adjudicated_by === "platform"
+    v.funded_by === "escrow" &&
+    v.credited_fraction === null &&
+    v.adjudicated_by === "arbiter" &&
+    isNum(v.max_refund_bps) &&
+    Number.isInteger(v.max_refund_bps) &&
+    v.max_refund_bps > 0 &&
+    v.max_refund_bps <= 10_000
   );
 }
 
@@ -236,6 +251,15 @@ const isNullableAsset = (v: unknown): boolean =>
     isAbsentOr(v.issuer, isNullableStr) &&
     isAbsentOr(v.decimals, isNullableNum));
 
+/** A share in basis points, as escrow v3's `resolve` takes it: a whole
+ *  number from 0 to 10000, or an explicit null. */
+const isNullableBps = (v: unknown): v is number | null =>
+  v === null || (isNum(v) && Number.isInteger(v) && v >= 0 && v <= 10_000);
+
+/** An escrow generation: a whole number, or an explicit null. */
+const isNullableVersion = (v: unknown): v is number | null =>
+  v === null || (isNum(v) && Number.isInteger(v) && v > 0);
+
 function isSettlementStep(v: unknown): v is SettlementStepView {
   return (
     isRecord(v) &&
@@ -255,7 +279,20 @@ function isSettlementStep(v: unknown): v is SettlementStepView {
     isAbsentOr(v.payee_role, isNullableStr) &&
     isAbsentOr(v.planned, isNullableWireAmount) &&
     isAbsentOr(v.charged, isNullableWireAmount) &&
-    isAbsentOr(v.returned, isNullableWireAmount)
+    isAbsentOr(v.returned, isNullableWireAmount) &&
+    // Escrow v3's hold, when sent. The state is any string — `holdView`
+    // reads one this build cannot name as unknown — but a release time that
+    // is not a number would put a countdown on a guess.
+    isAbsentOr(v.hold_id_hex, isNullableStr) &&
+    isAbsentOr(v.hold_state, isNullableStr) &&
+    isAbsentOr(v.release_after, isNullableNum) &&
+    isAbsentOr(v.release_tx, isNullableStr) &&
+    isAbsentOr(v.dispute_tx, isNullableStr) &&
+    isAbsentOr(v.resolve_tx, isNullableStr) &&
+    isAbsentOr(v.refund_bps, isNullableBps) &&
+    isAbsentOr(v.held, isNullableWireAmount) &&
+    isAbsentOr(v.refund, isNullableWireAmount) &&
+    isAbsentOr(v.paid_out, isNullableWireAmount)
   );
 }
 
@@ -274,7 +311,9 @@ function isSettlement(v: unknown): v is SettlementView {
     isCreditPolicy(v.policy) &&
     isAbsentOr(v.returned_usdc, isNullableAmount) &&
     isAbsentOr(v.totals, isSettlementTotals) &&
-    isAbsentOr(v.asset, isNullableAsset)
+    isAbsentOr(v.asset, isNullableAsset) &&
+    isAbsentOr(v.escrow_version, isNullableVersion) &&
+    isAbsentOr(v.escrow_contract, isNullableStr)
   );
 }
 
@@ -307,7 +346,15 @@ function isDisputeRow(v: unknown): v is UnjudgedDispute {
     isAbsentOr(v.refund_confirmed, isNullableBool) &&
     // D-067's: strictly boolean, since it decides whether the payer is
     // offered a wallet signature, and the string "false" is truthy.
-    isAbsentOr(v.reason_withheld, isBool)
+    isAbsentOr(v.reason_withheld, isBool) &&
+    // Escrow v3's (S2-30): optional, typed whenever sent.
+    isAbsentOr(v.escrow_version, isNullableVersion) &&
+    isAbsentOr(v.hold_id_hex, isNullableStr) &&
+    isAbsentOr(v.open_tx, isNullableStr) &&
+    isAbsentOr(v.resolve_tx, isNullableStr) &&
+    isAbsentOr(v.refund_bps, isNullableBps) &&
+    isAbsentOr(v.refund, isNullableWireAmount) &&
+    isAbsentOr(v.paid, isNullableWireAmount)
   );
 }
 
@@ -732,11 +779,27 @@ function disputesByStep(
  *   moved nothing.
  * - `open` and `rejected` have no transfer to speak of.
  *
+ * Escrow v3's refund is the arbiter's `resolve` itself, so its hash is
+ * `resolve_tx`, never `refund_tx` (v2's platform transfer):
+ * - `refunded` is confirmed with its `resolve_tx` — the backend writes it
+ *   only after reading the resolved hold back from the chain — and pending
+ *   without one, on `credited`'s terms;
+ * - `resolving` is a `resolve` in flight: pending, with its hash once known;
+ * - a v3 `rejected` moved the hold to the operator, not to the buyer, so it
+ *   has no refund to speak of, as on v2.
+ *
  * An empty hash is no hash: there would be nothing to link.
  */
 function refundArtifact(d: Dispute): DisputeArtifact {
   const txHash = d.refund_tx || null;
+  const resolveTx = d.resolve_tx || null;
   switch (d.status) {
+    case "refunded":
+      return resolveTx === null
+        ? { txHash: null, state: "pending" }
+        : { txHash: resolveTx, state: "confirmed" };
+    case "resolving":
+      return { txHash: resolveTx, state: "pending" };
     case "credited":
       if (txHash === null) return { txHash: null, state: "pending" };
       // The hash stays linked either way: a transfer the buyer can watch is
@@ -821,7 +884,8 @@ export function ratingStillComing(dispute: Dispute): boolean {
 /**
  * Whether this dispute's receipt can still change without the buyer touching
  * anything: a decision still to come (`open`), something in flight on the
- * chain (`receiptAwaitsChain`), or a rating still owed after its refund
+ * chain — v3's `resolving` among them, through `receiptAwaitsChain` — or a
+ * rating still owed after its refund
  * (`ratingStillComing`). What the poll reads for, and what a receipt must
  * stop calling live once the poll has stopped.
  */
@@ -831,6 +895,17 @@ export function receiptStillMoving(dispute: Dispute): boolean {
     receiptAwaitsChain(dispute) ||
     ratingStillComing(dispute)
   );
+}
+
+/**
+ * What the refund actually moved, as a number the receipt can print, or
+ * undefined/null where the record does not say: v2's `credited_usdc`, or v3's
+ * exact `refund` from the resolve, converted from stroops.
+ */
+function settledRefund(dispute: Dispute): number | null | undefined {
+  if (dispute.status !== "refunded") return dispute.credited_usdc;
+  const stroops = parseStroops(dispute.refund?.stroops);
+  return stroops === null ? null : Number(stroops) / STROOPS_PER_UNIT;
 }
 
 /**
@@ -865,7 +940,7 @@ export function disputeReceipt(
   waitOver = false,
 ): DisputeReceiptView {
   const refund = refundArtifact(dispute);
-  const credited = dispute.credited_usdc;
+  const credited = settledRefund(dispute);
   const isPayer = viewer === "payer";
   const rejection = dispute.rejection_reason;
   return {
