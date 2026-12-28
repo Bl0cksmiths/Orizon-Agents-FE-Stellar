@@ -28,6 +28,7 @@ import type { ExplorerNetwork } from "./contract-addresses";
 import { v3HoldId } from "./disputes";
 import { pinnedEscrowV3Asset, pinnedEscrowV3Id } from "./escrow-v3-address";
 import type { RegisterOutcome } from "./register-submit";
+import { ratingForStars, type Stars } from "./rating-stars";
 import { pinnedLedgerV3Id } from "./reputation-v3-address";
 import { signAndSubmit, type SignSubmitOutcome } from "./sign-submit";
 import type {
@@ -44,18 +45,6 @@ import {
   assertSameTransaction,
   type XdrMismatchCode,
 } from "./xdr-guard";
-
-/** The ledger's 0–100 for 1–5 stars (OD-E12). */
-export const STAR_TO_RATING = [20, 40, 60, 80, 100] as const;
-
-export type Stars = 1 | 2 | 3 | 4 | 5;
-
-export const ratingForStars = (stars: Stars): number =>
-  STAR_TO_RATING[stars - 1];
-
-/** A stored 0–100 rating drawn as whole stars, rounded: 82 is ★★★★☆. */
-export const starsForRating = (rating: number): number =>
-  Math.min(5, Math.max(0, Math.round(rating / 20)));
 
 /** Why a rating never reached the wallet, or was not submitted. */
 export type RatingRefusalCode =
