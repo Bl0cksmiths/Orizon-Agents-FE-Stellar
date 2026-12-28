@@ -358,6 +358,7 @@ export const DisputeSection = memo(function DisputeSection({
     refresh,
     offsetMs,
     adopt,
+    expectSentDispute,
   } = useDisputePanel(taskId, {
     workflowDone,
     demo,
@@ -485,11 +486,16 @@ export const DisputeSection = memo(function DisputeSection({
     },
     [refresh, adopt, keepFocus],
   );
-  // Escrow v3: the buyer's own call landed, and the backend records the
-  // dispute off it. The step turns disputed on the re-read.
-  const onOpenedOnChain = useCallback(() => {
-    void refresh().then(keepFocus);
-  }, [refresh, keepFocus]);
+  // Escrow v3: the buyer's own call was sent — landed, or with its answer
+  // lost — and the backend records the dispute off a landed one. Read now,
+  // and on the in-flight ladder until the step shows it (D-15).
+  const onSentOnChain = useCallback(
+    (stepIndex: number) => {
+      expectSentDispute(stepIndex);
+      void refresh().then(keepFocus);
+    },
+    [expectSentDispute, refresh, keepFocus],
+  );
   // `refresh` never rejects and resolves once its answer is on screen, so the
   // retry control can say it is working and not take a second press.
   const [retrying, setRetrying] = useState(false);
@@ -608,7 +614,7 @@ export const DisputeSection = memo(function DisputeSection({
             settlement={target?.settlement ?? null}
             onClose={onClose}
             onSubmitted={onSubmitted}
-            onOpenedOnChain={onOpenedOnChain}
+            onSentOnChain={onSentOnChain}
             returnFocusRef={receiptHeadingRef}
             // The panel's own verdict, on the server-corrected clock: a dialog
             // left open across the close stops offering a signature (D-060).
