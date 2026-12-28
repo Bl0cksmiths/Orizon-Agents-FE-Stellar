@@ -1426,10 +1426,10 @@ describe("DisputeDialog — escrow v3: signed in the wallet, checked first", () 
   it("shows the opened dispute and tells the page once it lands", async () => {
     onChain.prepare.mockResolvedValue(prepared());
     onChain.sign.mockResolvedValue(landed);
-    const onOpenedOnChain = vi.fn();
-    const { props } = renderV3({ onOpenedOnChain });
+    const onSentOnChain = vi.fn();
+    const { props } = renderV3({ onSentOnChain });
     await submitWith();
-    expect(onOpenedOnChain).toHaveBeenCalledWith("e".repeat(64));
+    expect(onSentOnChain).toHaveBeenCalledWith(STEP.step_index);
     expect(props.onSubmitted).not.toHaveBeenCalled();
     expect(dialog().textContent).toContain("is disputed on Stellar");
   });
@@ -1440,11 +1440,14 @@ describe("DisputeDialog — escrow v3: signed in the wallet, checked first", () 
       stage: "submit_error",
       error: { kind: "unknown", title: "t", detail: "d", raw: "r" },
     });
-    const { props } = renderV3();
+    const onSentOnChain = vi.fn();
+    const { props } = renderV3({ onSentOnChain });
     await submitWith();
     expect(screen.getByRole("alert").textContent).toContain(
       "Don't sign it again",
     );
+    // It may have landed: the page reads the receipt until it says (D-15).
+    expect(onSentOnChain).toHaveBeenCalledWith(STEP.step_index);
     fireEvent.click(
       screen.getByRole("button", { name: "Back to the receipt" }),
     );
