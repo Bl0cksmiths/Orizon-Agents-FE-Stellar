@@ -93,9 +93,10 @@ export const ESCROW_V2_KEY = "payment_escrow_v2";
 /**
  * Book contracts the live backend reports only once it is configured for them.
  *
- * The escrow v3 instances and the USDC SAC are recorded in the address book
- * the day they are deployed, but the backend names them only after its own
- * environment is set and the next deploy ships (S2-21). Absent from the live
+ * The escrow v3 instances, the USDC SAC and reputation ledger v3 are recorded
+ * in the address book the day they are deployed, but the backend names them
+ * only after its own environment is set and the next deploy ships (S2-21,
+ * S2-32). Absent from the live
  * response, such a contract is a pending row: visible, never counted as
  * checked, and not a failure. Present, it is held to the book exactly like
  * every other id — a wrong or empty one fails.
@@ -104,6 +105,7 @@ export const ROLLOUT_KEYS = Object.freeze([
   "payment_escrow_v3_xlm",
   "payment_escrow_v3_usdc",
   "usdc_sac",
+  "reputation_ledger_v3",
 ]);
 
 /**
