@@ -192,15 +192,28 @@ const DISPUTE_STATUSES: ReadonlySet<string> = new Set([
 
 /** The policy is shown to the buyer as the terms they dispute under, so a
  * value the copy cannot state truthfully is refused rather than drawn: the
- * literals are checked exactly, and the fraction must be one. */
+ * literals are checked exactly, and they must belong together. Escrow v2's
+ * platform credit carries a fraction; escrow v3's held payout carries none
+ * — the arbiter decides the share — and states the most it may refund. A
+ * mix of the two is neither, and the settlement carrying it is refused. */
 function isCreditPolicy(v: unknown): v is CreditPolicy {
+  if (!isRecord(v)) return false;
+  if (v.funded_by === "platform") {
+    return (
+      isNum(v.credited_fraction) &&
+      v.credited_fraction >= 0 &&
+      v.credited_fraction <= 1 &&
+      v.adjudicated_by === "platform"
+    );
+  }
   return (
-    isRecord(v) &&
-    isNum(v.credited_fraction) &&
-    v.credited_fraction >= 0 &&
-    v.credited_fraction <= 1 &&
-    v.funded_by === "platform" &&
-    v.adjudicated_by === "platform"
+    v.funded_by === "escrow" &&
+    v.credited_fraction === null &&
+    v.adjudicated_by === "arbiter" &&
+    isNum(v.max_refund_bps) &&
+    Number.isInteger(v.max_refund_bps) &&
+    v.max_refund_bps > 0 &&
+    v.max_refund_bps <= 10_000
   );
 }
 
@@ -886,6 +899,17 @@ export function receiptStillMoving(dispute: Dispute): boolean {
 }
 
 /**
+ * What the refund actually moved, as a number the receipt can print, or
+ * undefined/null where the record does not say: v2's `credited_usdc`, or v3's
+ * exact `refund` from the resolve, converted from stroops.
+ */
+function settledRefund(dispute: Dispute): number | null | undefined {
+  if (dispute.status !== "refunded") return dispute.credited_usdc;
+  const stroops = parseStroops(dispute.refund?.stroops);
+  return stroops === null ? null : Number(stroops) / STROOPS_PER_UNIT;
+}
+
+/**
  * Everything the receipt says about one dispute, for this viewer, under this
  * policy: status, when it was raised and last changed, the amount and who
  * funds it, the refund and the rating each with how far the record vouches
@@ -917,7 +941,7 @@ export function disputeReceipt(
   waitOver = false,
 ): DisputeReceiptView {
   const refund = refundArtifact(dispute);
-  const credited = dispute.credited_usdc;
+  const credited = settledRefund(dispute);
   const isPayer = viewer === "payer";
   const rejection = dispute.rejection_reason;
   return {
