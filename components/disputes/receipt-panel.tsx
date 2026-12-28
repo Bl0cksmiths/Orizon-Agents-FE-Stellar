@@ -47,7 +47,6 @@ import type { ReasonUnlockStatus } from "@/lib/use-reason-unlock";
 
 import { DisputeReceipt } from "./dispute-receipt";
 import { HoldStateLine } from "./hold-state";
-import { RatingPrompt } from "./rating-prompt";
 import { ReasonUnlock } from "./reason-unlock";
 import { WindowState, formatLocalTime } from "./window-state";
 
@@ -57,6 +56,13 @@ type SettledView = Extract<DisputePanelView, { kind: "settled" }>;
 // it, and the trace route sits at its first-load budget.
 const ReconciliationTable = dynamic(
   () => import("./reconciliation").then((m) => m.ReconciliationTable),
+  { ssr: false },
+);
+
+// Its own chunk too: only a v3 step that carries ledger v3 ratings draws it,
+// and its signing flow loads later still, on the buyer's click.
+const RatingPrompt = dynamic(
+  () => import("./rating-prompt").then((m) => m.RatingPrompt),
   { ssr: false },
 );
 
@@ -772,7 +778,7 @@ function StepItem({
       </div>
       <StepDetail step={step} state={state} viewer={viewer} nowMs={nowMs} />
       {/* Under the hold line's step: ledger v3 rates escrow v3 holds only. */}
-      {holds && rating !== null && (
+      {holds && rating !== null && step.rating && (
         <RatingPrompt
           settlement={run}
           step={step}
