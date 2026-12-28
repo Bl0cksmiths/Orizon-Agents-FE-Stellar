@@ -15,6 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import {
+  DISPUTE_MARGIN_MS,
   DisputeRefusal,
   agentLabel,
   createDisputeChallenge,
@@ -25,6 +26,7 @@ import {
   formatRemaining,
   formatAmount,
   getTaskDisputes,
+  holdView,
   isPlatformAgent,
   MAX_DISPUTE_REASON_CHARS,
   openDispute,
@@ -3339,5 +3341,181 @@ describe("disputeReceipt — escrow v3 outcomes", () => {
       escrowPolicy,
     );
     expect(view.amount).toEqual({ usdc: 0.005, final: true });
+  });
+});
+
+describe("holdView — each step's hold on escrow v3", () => {
+  const RELEASE_MS = CLOSES_AT * 1_000;
+  const BEFORE = RELEASE_MS - 3_600_000;
+  const at = (
+    over: Partial<SettlementStepView> = {},
+    d?: Dispute,
+    nowMs = BEFORE,
+    viewer: DisputeViewer = "payer",
+  ) => holdView(v3Step(0, over), d, nowMs, viewer);
+
+  it("reads a step with no 64-hex hold as not held: it is drawn on v2's terms", () => {
+    expect(at({ hold_id_hex: null }).kind).toBe("not_held");
+    expect(at({ hold_id_hex: "ab".repeat(16) }).kind).toBe("not_held");
+    expect(holdView(step(0), undefined, BEFORE, "payer").kind).toBe("not_held");
+  });
+
+  it("counts a held step down to its release, on the given clock", () => {
+    expect(at()).toEqual({
+      kind: "held",
+      releaseAtMs: RELEASE_MS,
+      remainingMs: 3_600_000,
+      canDispute: true,
+    });
+  });
+
+  it("offers the dispute only to the payer", () => {
+    expect(at({}, undefined, BEFORE, "other")).toMatchObject({
+      kind: "held",
+      canDispute: false,
+    });
+    expect(at({}, undefined, BEFORE, "anonymous")).toMatchObject({
+      canDispute: false,
+    });
+  });
+
+  it("stops offering the dispute 60 s before the release, as the backend does", () => {
+    expect(DISPUTE_MARGIN_MS).toBe(60_000);
+    expect(at({}, undefined, RELEASE_MS - 60_001)).toMatchObject({
+      canDispute: true,
+    });
+    expect(at({}, undefined, RELEASE_MS - 60_000)).toMatchObject({
+      kind: "held",
+      canDispute: false,
+    });
+  });
+
+  it("reads a held step past its release as release due", () => {
+    expect(at({}, undefined, RELEASE_MS)).toEqual({
+      kind: "release_due",
+      releaseAtMs: RELEASE_MS,
+    });
+  });
+
+  it("reads a held step with no release time as unknown, never as due", () => {
+    expect(at({ release_after: null }).kind).toBe("unknown");
+  });
+
+  it("reads a released hold with its transaction and what the operator got", () => {
+    const paid = { stroops: "100000", display: "0.01 XLM" };
+    expect(
+      at({ hold_state: "released", release_tx: "tx_rel", paid_out: paid }),
+    ).toEqual({ kind: "released", tx: "tx_rel", paid });
+  });
+
+  it("reads an open dispute as disputed, with the open_dispute transaction", () => {
+    const d = dispute(0, { open_tx: "tx_open" });
+    expect(at({ hold_state: "disputed" }, d)).toEqual({
+      kind: "disputed",
+      dispute: d,
+      tx: "tx_open",
+    });
+  });
+
+  it("reads a hold disputed on chain before its record is adopted as disputed", () => {
+    expect(at({ hold_state: "disputed", dispute_tx: "tx_open" })).toEqual({
+      kind: "disputed",
+      dispute: null,
+      tx: "tx_open",
+    });
+  });
+
+  it("puts the dispute's status first: a resolving decision outranks a stale hold read", () => {
+    const d = dispute(0, { status: "resolving" });
+    expect(at({ hold_state: "held" }, d)).toEqual({
+      kind: "resolving",
+      dispute: d,
+    });
+  });
+
+  it("reads a refund with its share, amounts and the resolve transaction", () => {
+    const refund = { stroops: "100000", display: "0.01 XLM" };
+    const paid = { stroops: "0", display: "0 XLM" };
+    const d = dispute(0, {
+      status: "refunded",
+      refund_bps: 10_000,
+      refund,
+      paid,
+      resolve_tx: "tx_res",
+    });
+    expect(at({ hold_state: "resolved" }, d)).toEqual({
+      kind: "refunded",
+      dispute: d,
+      refundBps: 10_000,
+      refund,
+      paid,
+      tx: "tx_res",
+    });
+  });
+
+  it("reads a partial refund off the step when the dispute row predates the fields", () => {
+    const d = dispute(0, { status: "refunded" });
+    expect(
+      at(
+        {
+          hold_state: "resolved",
+          refund_bps: 2_500,
+          resolve_tx: "tx_res",
+          refund: { stroops: "25000", display: "0.0025 XLM" },
+        },
+        d,
+      ),
+    ).toMatchObject({ kind: "refunded", refundBps: 2_500, tx: "tx_res" });
+  });
+
+  it("reads a rejection as the operator paid, with the resolve transaction", () => {
+    const paid = { stroops: "100000", display: "0.01 XLM" };
+    const d = dispute(0, { status: "rejected", resolve_tx: "tx_res", paid });
+    expect(at({ hold_state: "resolved" }, d)).toEqual({
+      kind: "rejected",
+      dispute: d,
+      paid,
+      tx: "tx_res",
+    });
+  });
+
+  it("reads a resolved hold with no record by its refund share", () => {
+    expect(at({ hold_state: "resolved", refund_bps: 0 }).kind).toBe("rejected");
+    expect(at({ hold_state: "resolved", refund_bps: 5_000 }).kind).toBe(
+      "refunded",
+    );
+    expect(at({ hold_state: "resolved", refund_bps: null }).kind).toBe(
+      "unknown",
+    );
+  });
+
+  it("reads a hold state this build cannot name as unknown, never as released", () => {
+    expect(at({ hold_state: "frozen" }).kind).toBe("unknown");
+    expect(at({ hold_state: null }).kind).toBe("unknown");
+  });
+});
+
+describe("disputeView — escrow v3 windows", () => {
+  it("closes a v3 settlement's window 60 s before the release", () => {
+    const res = taskDisputes({ settlement: v3Settlement() });
+    const view = disputeView({
+      res,
+      viewerAddress: PAYER,
+      workflowDone: true,
+      nowMs: CLOSES_AT * 1_000 - 59_000,
+      demo: false,
+    });
+    expect(view.kind === "settled" && view.window.open).toBe(false);
+  });
+
+  it("leaves a v2 settlement's window open to its last second", () => {
+    const view = disputeView({
+      res: taskDisputes(),
+      viewerAddress: PAYER,
+      workflowDone: true,
+      nowMs: CLOSES_AT * 1_000 - 59_000,
+      demo: false,
+    });
+    expect(view.kind === "settled" && view.window.open).toBe(true);
   });
 });
