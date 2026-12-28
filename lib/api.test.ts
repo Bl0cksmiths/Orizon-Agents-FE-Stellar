@@ -21,6 +21,7 @@ import {
   agentIdAvailable,
   bindAgent,
   buildAuthorize,
+  buildOpenDispute,
   bindErrorCode,
   buildRegisterAgent,
   checkBindEndpoint,
@@ -1009,6 +1010,62 @@ describe("response guards", () => {
     await expect(submitSigned("AAAAAgAAAAB…")).rejects.toThrow(
       "malformed response from /stellar/submit",
     );
+  });
+
+  it("posts the open_dispute build and passes a well-formed answer through", async () => {
+    const built = {
+      xdr: "AAAAAgAAAAB…",
+      hold_id_hex: "ab".repeat(32),
+      escrow_contract: `C${"A".repeat(55)}`,
+      reason_hash_hex: "cd".repeat(32),
+      reason: "the summary was empty",
+      release_after: 1_790_086_400,
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, built));
+    const req = {
+      payer: "GABC",
+      job_id_hex: "0123456789abcdef0123456789abcdef",
+      step_index: 1,
+      reason: "the summary was empty",
+    };
+
+    await expect(buildOpenDispute(req)).resolves.toEqual(built);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain("/stellar/build/open-dispute");
+    expect(JSON.parse(String(init?.body))).toEqual(req);
+  });
+
+  it.each([
+    ["a short hold id", { hold_id_hex: "ab".repeat(16) }],
+    ["a hold id that is not lower-case hex", { hold_id_hex: "AB".repeat(32) }],
+    ["no escrow contract", { escrow_contract: null }],
+    [
+      "an account in place of a contract",
+      { escrow_contract: `G${"A".repeat(55)}` },
+    ],
+    ["a short reason hash", { reason_hash_hex: "cd" }],
+    ["no cleaned reason", { reason: undefined }],
+    ["no release time", { release_after: "soon" }],
+  ])("rejects an open_dispute build with %s", async (_, over) => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        xdr: "AAAA",
+        hold_id_hex: "ab".repeat(32),
+        escrow_contract: `C${"A".repeat(55)}`,
+        reason_hash_hex: "cd".repeat(32),
+        reason: "r",
+        release_after: 1,
+        ...over,
+      }),
+    );
+    await expect(
+      buildOpenDispute({
+        payer: "GABC",
+        job_id_hex: "00",
+        step_index: 0,
+        reason: "r",
+      }),
+    ).rejects.toThrow("malformed response from /stellar/build/open-dispute");
   });
 
   it("passes a well-formed trace history through", async () => {
