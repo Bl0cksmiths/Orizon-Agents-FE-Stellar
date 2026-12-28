@@ -1431,7 +1431,13 @@ export type DisputeErrorCode =
   | "step_not_settled"
   | "nothing_was_charged"
   | "duplicate_dispute"
-  | "rate_limited";
+  | "rate_limited"
+  // Escrow v3's (S2-31): the step's hold is no longer held (already disputed
+  // or released); the run settled on v2, where the signed-message dispute
+  // applies; and this build pins no escrow it could hold the call to.
+  | "hold_not_held"
+  | "dispute_offchain"
+  | "escrow_unpinned";
 
 /**
  * Who is looking at a settled workflow. The page cannot tell a payer from
