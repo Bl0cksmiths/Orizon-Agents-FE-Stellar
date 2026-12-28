@@ -48,6 +48,7 @@ import type {
   StepDisputeState,
   StepPayout,
   TaskDisputes,
+  WireAmount,
 } from "./types";
 import { readSettlementState } from "./settlement-state";
 import { readSealKind, readSealState } from "./seal-state";
@@ -1070,6 +1071,160 @@ function stepState(
   return viewer === "payer" ? { kind: "disputable" } : { kind: "view_only" };
 }
 
+// ── escrow v3 holds ─────────────────────────────────────────────
+
+/**
+ * How long before a hold's release the dispute stops being offered, in ms
+ * (OD-E15): the backend refuses `open_dispute` builds within 60 s of
+ * `release_after`, because a ledger close plus a wallet prompt can take that
+ * long, and the contract refuses one that lands at or after it.
+ */
+export const DISPUTE_MARGIN_MS = 60_000;
+
+const HOLD_ID = /^[0-9a-f]{64}$/i;
+
+/** A step's escrow v3 hold id, lower-cased, or null when it has none — a
+ *  v1 or v2 step, or a value that is not 32 bytes of hex, which is drawn on
+ *  v2's terms rather than trusted as a hold. */
+export function v3HoldId(step: SettlementStepView): string | null {
+  const id = step.hold_id_hex;
+  return typeof id === "string" && HOLD_ID.test(id) ? id.toLowerCase() : null;
+}
+
+/** Whether a settlement settled into escrow v3 holds. Per run: a v2 run
+ *  stays v2 after new runs move to v3. */
+export function isV3Settlement(settlement: SettlementView): boolean {
+  return settlement.escrow_version === 3;
+}
+
+/**
+ * One step's escrow v3 hold, as the receipt states it. `dispute` is null on
+ * the dispute-side states when the chain says a dispute exists that the
+ * backend has not adopted into a record yet (D-15): the state is still true,
+ * and the record follows.
+ */
+export type HoldView =
+  | { kind: "not_held" }
+  | {
+      kind: "held";
+      /** Epoch ms, on the clock `holdView` was given. */
+      releaseAtMs: number;
+      remainingMs: number;
+      /** The viewer is the payer and the release is more than
+       *  `DISPUTE_MARGIN_MS` away. */
+      canDispute: boolean;
+    }
+  | { kind: "release_due"; releaseAtMs: number }
+  | { kind: "released"; tx: string | null; paid: WireAmount | null }
+  | { kind: "disputed"; dispute: Dispute | null; tx: string | null }
+  | { kind: "resolving"; dispute: Dispute | null }
+  | {
+      kind: "refunded";
+      dispute: Dispute | null;
+      /** The share refunded, in basis points; null when not reported. */
+      refundBps: number | null;
+      refund: WireAmount | null;
+      paid: WireAmount | null;
+      tx: string | null;
+    }
+  | {
+      kind: "rejected";
+      dispute: Dispute | null;
+      paid: WireAmount | null;
+      tx: string | null;
+    }
+  | { kind: "unknown" };
+
+/**
+ * One step's hold state, purely, from the step, its dispute, the clock and
+ * who is looking. The dispute's status comes first — it is the record of a
+ * decision, and the hold read beside it can lag a write — then the hold's
+ * chain state:
+ *
+ * - no 64-hex hold → `not_held` (a v2 step, an unpaid one);
+ * - a dispute `resolving`, `refunded`, `rejected`, or anything else (`open`)
+ *   → that state, with its transaction off the dispute or the step;
+ * - `released` → paid to the operator; `disputed` with no record yet →
+ *   disputed; `resolved` with no record → by the step's refund share;
+ * - `held` → counting down to `release_after`, or `release_due` once the
+ *   clock passes it (anyone may release it then; the sweeper will);
+ * - anything else, or a held step with no release time → `unknown`: a state
+ *   this build cannot name is never read as released.
+ *
+ * `nowMs` must be on the server's clock (`serverClockOffsetMs`); the ledger
+ * clock `release_after` is stamped on runs within seconds of it.
+ */
+export function holdView(
+  step: SettlementStepView,
+  dispute: Dispute | undefined,
+  nowMs: number,
+  viewer: DisputeViewer,
+): HoldView {
+  if (v3HoldId(step) === null) return { kind: "not_held" };
+  const refundBps = dispute?.refund_bps ?? step.refund_bps ?? null;
+  const resolveTx = dispute?.resolve_tx || step.resolve_tx || null;
+  const refunded = (d: Dispute | null): HoldView => ({
+    kind: "refunded",
+    dispute: d,
+    refundBps,
+    refund: dispute?.refund ?? step.refund ?? null,
+    paid: dispute?.paid ?? step.paid_out ?? null,
+    tx: resolveTx,
+  });
+  const rejected = (d: Dispute | null): HoldView => ({
+    kind: "rejected",
+    dispute: d,
+    paid: dispute?.paid ?? step.paid_out ?? null,
+    tx: resolveTx,
+  });
+  if (dispute !== undefined) {
+    switch (dispute.status) {
+      case "resolving":
+        return { kind: "resolving", dispute };
+      case "refunded":
+        return refunded(dispute);
+      case "rejected":
+        return rejected(dispute);
+      default:
+        return {
+          kind: "disputed",
+          dispute,
+          tx: dispute.open_tx || step.dispute_tx || null,
+        };
+    }
+  }
+  switch (step.hold_state) {
+    case "released":
+      return {
+        kind: "released",
+        tx: step.release_tx || null,
+        paid: step.paid_out ?? null,
+      };
+    case "disputed":
+      return { kind: "disputed", dispute: null, tx: step.dispute_tx || null };
+    case "resolved":
+      if (refundBps === null) return { kind: "unknown" };
+      return refundBps > 0 ? refunded(null) : rejected(null);
+    case "held": {
+      const after = step.release_after;
+      if (typeof after !== "number" || !Number.isFinite(after)) {
+        return { kind: "unknown" };
+      }
+      const releaseAtMs = after * 1_000;
+      const remainingMs = releaseAtMs - nowMs;
+      if (!(remainingMs > 0)) return { kind: "release_due", releaseAtMs };
+      return {
+        kind: "held",
+        releaseAtMs,
+        remainingMs,
+        canDispute: viewer === "payer" && remainingMs > DISPUTE_MARGIN_MS,
+      };
+    }
+    default:
+      return { kind: "unknown" };
+  }
+}
+
 /**
  * Whether an agent id belongs to the seeded platform catalogue. The backend
  * reserves the `agt_` prefix for it (`_reserved_id_message`: an operator
@@ -1260,7 +1415,10 @@ export function disputeView(input: {
   const viewer = viewerOf(settlement.payer, viewerAddress);
   const closesAtMs = settlement.window_closes_at * 1_000;
   const leftMs = closesAtMs - nowMs;
-  const open = leftMs > 0;
+  // Escrow v3's window is its holds' release, and a dispute must land before
+  // it: the offer stops `DISPUTE_MARGIN_MS` early, as the backend's build
+  // does. v2's window closes on its own second, as it always has.
+  const open = leftMs > (isV3Settlement(settlement) ? DISPUTE_MARGIN_MS : 0);
   const byStep = disputesByStep(res.disputes, settlement.job_id_hex);
   const steps = [...settlement.steps]
     .sort((a, b) => a.step_index - b.step_index)

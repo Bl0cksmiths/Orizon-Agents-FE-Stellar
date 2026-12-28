@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import pins from "./escrow-v3-address.json";
-import { pinnedEscrowV3Id } from "./escrow-v3-address";
+import {
+  USDC_ISSUER,
+  escrowV3TokenAsset,
+  pinnedEscrowV3Asset,
+  pinnedEscrowV3Id,
+} from "./escrow-v3-address";
+import { sacContractId } from "./xdr-guard";
 
 const XLM = `C${"X".repeat(55)}`;
 const USDC = `C${"U".repeat(55)}`;
@@ -83,5 +89,30 @@ describe("pinnedEscrowV3Id", () => {
       expect(pinned("testnet"), JSON.stringify(testnet)).toBeNull();
       expect(pinned("testnet", "usdc"), JSON.stringify(testnet)).toBeNull();
     }
+  });
+});
+
+describe("pinnedEscrowV3Asset", () => {
+  it("names the instance a pinned id is, and nothing else", () => {
+    expect(pinnedEscrowV3Asset("testnet", pins.testnet.xlm)).toBe("xlm");
+    expect(pinnedEscrowV3Asset("testnet", pins.testnet.usdc)).toBe("usdc");
+    expect(pinnedEscrowV3Asset("testnet", `C${"Z".repeat(55)}`)).toBeNull();
+    expect(pinnedEscrowV3Asset("testnet", null)).toBeNull();
+    expect(pinnedEscrowV3Asset("public", pins.testnet.xlm)).toBeNull();
+  });
+});
+
+describe("the escrow v3 token assets", () => {
+  it("derives the address book's usdc_sac from the pinned issuer", async () => {
+    const asset = escrowV3TokenAsset("testnet", "usdc");
+    expect(asset).toEqual({ code: "USDC", issuer: USDC_ISSUER.testnet });
+    expect(await sacContractId(asset ?? null)).toBe(
+      "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    );
+  });
+
+  it("holds native XLM on the xlm instance, and knows no mainnet issuer", () => {
+    expect(escrowV3TokenAsset("testnet", "xlm")).toBeNull();
+    expect(escrowV3TokenAsset("public", "usdc")).toBeUndefined();
   });
 });

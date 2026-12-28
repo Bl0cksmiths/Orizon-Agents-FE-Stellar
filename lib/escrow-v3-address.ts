@@ -40,3 +40,47 @@ export function pinnedEscrowV3Id(
   const pin: unknown = (segment as Record<string, unknown>)[asset];
   return typeof pin === "string" && CONTRACT_ID.test(pin) ? pin : null;
 }
+
+/**
+ * The issuer of the USDC that escrow v3's USDC instance holds, per network:
+ * Circle's testnet USDC on testnet. A build constant beside the pins, so the
+ * decode-before-sign guard derives that instance's token contract itself
+ * (`Asset("USDC", issuer).contractId`) and never takes it from the backend.
+ * The SAC it derives is the address book's `usdc_sac`
+ * (lib/escrow-v3-address.test.ts holds the two together).
+ */
+export const USDC_ISSUER: Readonly<Record<ExplorerNetwork, string | null>> = {
+  public: null,
+  testnet: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+};
+
+/**
+ * Which pinned escrow v3 instance `contractId` is on this network, or null
+ * when it is neither. A settlement names the instance it settled on, and
+ * either is this build's to vouch for — but only as a pin: the id must equal
+ * one, and the pin, not the id, is then the expectation.
+ */
+export function pinnedEscrowV3Asset(
+  network: ExplorerNetwork,
+  contractId: string | null | undefined,
+): EscrowV3Asset | null {
+  if (!contractId) return null;
+  if (pinnedEscrowV3Id(network, "xlm") === contractId) return "xlm";
+  if (pinnedEscrowV3Id(network, "usdc") === contractId) return "usdc";
+  return null;
+}
+
+/**
+ * The classic asset an escrow v3 instance holds — null for native XLM — for
+ * deriving its token contract; undefined when this build knows no issuer for
+ * that instance on this network, which the guard must refuse rather than
+ * guess.
+ */
+export function escrowV3TokenAsset(
+  network: ExplorerNetwork,
+  asset: EscrowV3Asset,
+): { code: string; issuer: string } | null | undefined {
+  if (asset === "xlm") return null;
+  const issuer = USDC_ISSUER[network];
+  return issuer === null ? undefined : { code: "USDC", issuer };
+}
