@@ -27,7 +27,22 @@ import type {
 } from "@/lib/types";
 import { RatingPrompt } from "./rating-prompt";
 
-afterEach(cleanup);
+const pinnedLedgerV3Id = vi.hoisted(() =>
+  vi.fn<(network: string) => string | null>(),
+);
+vi.mock("@/lib/reputation-v3-address", () => ({ pinnedLedgerV3Id }));
+
+// The flow the prompt loads on click when none is injected.
+const lazyFlow = vi.hoisted(() => ({
+  prepareRating: vi.fn(),
+  signRating: vi.fn(),
+}));
+vi.mock("@/lib/ratings", () => lazyFlow);
+
+afterEach(() => {
+  cleanup();
+  pinnedLedgerV3Id.mockReset();
+});
 
 const PAYER = "GBPAYER".padEnd(56, "A");
 const LEDGER = "CLEDGER".padEnd(56, "L");
@@ -53,7 +68,14 @@ function step(over: Partial<SettlementStepView> = {}): SettlementStepView {
   };
 }
 
-const SETTLEMENT = { payer: PAYER } as SettlementView;
+/** The pinned escrow v3 XLM instance (lib/escrow-v3-address.json). */
+const ESCROW_XLM = "CDLGVMX3U3VPZOWYVPVGBIRYNRETV5W7J5WVXL2BDZSNXQAAVEHHB2NY";
+
+const SETTLEMENT = {
+  payer: PAYER,
+  escrow_version: 3,
+  escrow_contract: ESCROW_XLM,
+} as SettlementView;
 
 const PREPARED: PreparedRating = {
   xdr: "AAAA",
@@ -69,6 +91,9 @@ function mount(
   over: {
     step?: SettlementStepView;
     viewer?: DisputeViewer;
+    settlement?: SettlementView;
+    ledgerPin?: string | null;
+    disputeOpen?: boolean;
     prepare?: () => Promise<PrepareOutcome>;
     sign?: () => Promise<RatingOutcome>;
   } = {},
@@ -89,9 +114,13 @@ function mount(
       })),
   );
   const onRated = vi.fn();
+  pinnedLedgerV3Id.mockReturnValue(
+    over.ledgerPin === undefined ? LEDGER : over.ledgerPin,
+  );
   render(
     <RatingPrompt
-      settlement={SETTLEMENT}
+      settlement={over.settlement ?? SETTLEMENT}
+      disputeOpen={over.disputeOpen}
       step={over.step ?? step()}
       viewer={over.viewer ?? "payer"}
       signXdr={async (x) => x}
@@ -129,6 +158,27 @@ describe("RatingPrompt — who is offered it", () => {
         rating: { auto: null, buyer: null, rateable: false },
       }),
     });
+    expect(screen.queryByRole("group", { name: "Rate this step" })).toBeNull();
+  });
+
+  // Every click would end in "not available": the ledger is deployed later,
+  // and its pin stays null until then.
+  it("offers no prompt while this build pins no ledger v3", () => {
+    mount({ ledgerPin: null });
+    expect(screen.queryByRole("group", { name: "Rate this step" })).toBeNull();
+    expect(screen.getByText(/Orizon's automatic rating: 82\/100/)).toBeTruthy();
+  });
+
+  it("offers no prompt on a run settled on an escrow this build does not pin", () => {
+    mount({
+      settlement: { ...SETTLEMENT, escrow_contract: LEDGER },
+    });
+    expect(screen.queryByRole("group", { name: "Rate this step" })).toBeNull();
+  });
+
+  // The dispute record can be ahead of the hold read beside it.
+  it("offers no prompt while a dispute on the step is open or resolving", () => {
+    mount({ disputeOpen: true });
     expect(screen.queryByRole("group", { name: "Rate this step" })).toBeNull();
   });
 
@@ -264,6 +314,33 @@ describe("RatingPrompt — choosing and signing", () => {
     expect(sign).toHaveBeenCalledTimes(1);
     expect(onRated).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "Sign rating" })).toBeNull();
+  });
+});
+
+describe("RatingPrompt — the flow it loads", () => {
+  it("loads the signing flow only when the buyer clicks", async () => {
+    lazyFlow.prepareRating.mockResolvedValue({
+      kind: "refused",
+      code: "ratings_unavailable",
+      message: "Ratings are not available for this step yet.",
+    });
+    pinnedLedgerV3Id.mockReturnValue(LEDGER);
+    render(
+      <RatingPrompt
+        settlement={SETTLEMENT}
+        step={step()}
+        viewer="payer"
+        signXdr={async (x) => x}
+        onRated={() => {}}
+      />,
+    );
+    expect(lazyFlow.prepareRating).not.toHaveBeenCalled();
+    await rate(4);
+    expect(lazyFlow.prepareRating).toHaveBeenCalledWith(
+      expect.objectContaining({ stars: 4, payer: PAYER, network: "testnet" }),
+    );
+    expect(lazyFlow.signRating).not.toHaveBeenCalled();
+    expect(status().textContent).toMatch(/not available/);
   });
 });
 
