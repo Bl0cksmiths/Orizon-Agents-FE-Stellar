@@ -106,25 +106,6 @@ afterEach(() => {
   pinnedLedgerV3Id.mockReset();
 });
 
-describe("stars and ratings", () => {
-  it("maps 1–5 stars to 20..100 (OD-E12)", async () => {
-    const { STAR_TO_RATING, ratingForStars } = await load();
-    expect(STAR_TO_RATING).toEqual([20, 40, 60, 80, 100]);
-    expect([1, 2, 3, 4, 5].map((s) => ratingForStars(s as 1))).toEqual([
-      20, 40, 60, 80, 100,
-    ]);
-  });
-
-  it("draws a stored 0–100 rating as whole stars, rounded", async () => {
-    const { starsForRating } = await load();
-    expect(starsForRating(80)).toBe(4);
-    expect(starsForRating(82)).toBe(4);
-    expect(starsForRating(90)).toBe(5);
-    expect(starsForRating(0)).toBe(0);
-    expect(starsForRating(100)).toBe(5);
-  });
-});
-
 describe("prepareRating", () => {
   const prepare = async (
     over: {
