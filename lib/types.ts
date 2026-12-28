@@ -745,6 +745,18 @@ export type AuthorizeBuild = {
    * when held funds can be reclaimed, and says "once it expires" without it.
    */
   expires_at?: number;
+  /**
+   * The escrow generation the authorization is built on (S2-30): 3 when the
+   * backend's `ESCROW_VERSION_FOR_NEW_RUNS` is 3, else 2. Absent on a backend
+   * that predates it, read as v2.
+   */
+  escrow_version?: number;
+  /** The escrow the transaction calls. Only ever compared with this build's
+   *  pins — never the expectation itself. */
+  escrow_contract?: string;
+  /** On v3, the authorization id the call will return (64 hex), so the
+   *  browser can hold the chain's answer and its own derivation to it. */
+  auth_id_hex?: string;
 };
 
 /** Response of POST /api/stellar/submit — the outcome of broadcasting a
@@ -778,6 +790,12 @@ export type StellarNetworkInfo = {
   contracts: Record<string, string>;
   asset: string;
   asset_sac: string;
+  /**
+   * Which escrow generation NEW authorizations are built on (S2-30): 2 until
+   * the flip, 3 after it. Runs already authorized finish on the escrow their
+   * auth id names, whatever this says. Absent on an older backend.
+   */
+  escrow_version_for_new_runs?: number;
 };
 
 /** Request body of POST /api/stellar/build/register-agent — the fields the
