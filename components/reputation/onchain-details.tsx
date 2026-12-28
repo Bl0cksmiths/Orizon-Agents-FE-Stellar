@@ -7,6 +7,7 @@ import {
   defaultExplorerNetwork,
 } from "@/components/ui/stellar-link";
 import { fallbackReputationLedgerId } from "@/lib/contract-addresses";
+import { pinnedLedgerV3Id } from "@/lib/reputation-v3-address";
 import type { ReputationParams } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -18,18 +19,82 @@ import { cn } from "@/lib/utils";
 // which network it is on, so its own reported network cannot select it.
 const FALLBACK_CONTRACT_ID = fallbackReputationLedgerId(defaultExplorerNetwork);
 
+// The receipt-bound ledger this build holds a buyer's rating to, against the
+// same build-time network. Null until ledger v3 is deployed there: never a
+// guessed id (lib/reputation-v3-address.ts).
+const PINNED_LEDGER_V3_ID = pinnedLedgerV3Id(defaultExplorerNetwork);
+
+/**
+ * What can be said about ledger v3's id. The backend's report is the reading
+ * of the chain; the build's pin is what a buyer's rating is held to before
+ * the wallet opens. Shown as the backend reports it, and flagged when the two
+ * disagree, because the receipt then refuses to ask for a signature.
+ */
+type LedgerV3View =
+  | { kind: "none" }
+  | { kind: "live"; id: string }
+  | { kind: "pinned"; id: string }
+  | { kind: "mismatch"; id: string; pinned: string };
+
+/** What the card says scores are read from, for each state of ledger v3. */
+const LEDGER_SUMMARY: Record<
+  LedgerV3View["kind"],
+  (network: string) => string
+> = {
+  none: (network) =>
+    `Every score is read from v2. ReputationLedger v3, which takes a rating only against a paid step's escrow receipt, is not deployed on ${network} yet.`,
+  pinned: () =>
+    "ReputationLedger v3, which takes a rating only against a paid step's escrow receipt, is pinned by this build but not yet reported by the backend, so scores may still be read from v2 alone.",
+  live: () =>
+    "Scores add the decayed evidence of both ledgers. v2 keeps the history it holds; v3 takes a rating only against a paid step's escrow receipt, weighted by what that receipt says was charged.",
+  mismatch: () =>
+    "Scores add the decayed evidence of both ledgers. v2 keeps the history it holds; v3 takes a rating only against a paid step's escrow receipt, weighted by what that receipt says was charged.",
+};
+
+function ledgerV3View(
+  live: string | null,
+  pinned: string | null,
+): LedgerV3View {
+  if (live) {
+    return pinned !== null && pinned !== live
+      ? { kind: "mismatch", id: live, pinned }
+      : { kind: "live", id: live };
+  }
+  return pinned !== null ? { kind: "pinned", id: pinned } : { kind: "none" };
+}
+
 const METHODS = [
   {
     method: "submit",
     signature:
       "submit(caller, agent_id, job_id, rating_0_to_100, weight, payer, kind)",
     notes:
-      'scorer-gated write, replay-guarded per (agent, job); kind is "auto" | "buyer" | "dispute"',
+      'v2 only — scorer-gated write, replay-guarded per (agent, job); kind is "auto" | "buyer" | "dispute"',
+  },
+  {
+    method: "submit_for_receipt",
+    signature:
+      "submit_for_receipt(caller, escrow, hold_id, rating_0_to_100, kind)",
+    notes:
+      "v3 only — the scorer's automatic rating of a paid step, weighted by what its escrow receipt says was charged; never while the hold is disputed",
+  },
+  {
+    method: "rate",
+    signature: "rate(payer, escrow, hold_id, rating_0_to_100)",
+    notes:
+      "v3 only — the paying wallet's own rating, once per hold; refused while disputed and when the payer owns the agent",
+  },
+  {
+    method: "record_dispute",
+    signature: "record_dispute(caller, escrow, hold_id)",
+    notes:
+      "v3 only — scorer-gated; counts a dispute the arbiter refunded, adds no weight",
   },
   {
     method: "rep_state",
     signature: "rep_state(agent_id)",
-    notes: "decayed evidence state (sum_w, weight, count, disputed)",
+    notes:
+      "decayed evidence state (sum_w, weight, count, disputed), on each ledger",
   },
   {
     method: "avg_bps",
@@ -58,12 +123,34 @@ const ERRORS = [
   { name: "NotFound", code: 2 },
   { name: "Replay", code: 7 },
   { name: "OutOfRange", code: 100 },
+  { name: "NotAllowed", code: 20, ledger: "v3" },
+  { name: "ReceiptMismatch", code: 21, ledger: "v3" },
+  { name: "NotSettled", code: 22, ledger: "v3" },
 ];
 
+/** A ledger's id, shortened, with its full id for hover and screen readers. */
+function LedgerChip({ id, note }: { id: string; note: string | null }) {
+  return (
+    <span
+      title={note ? `${id} — ${note}` : id}
+      aria-label={note ? `${id}, ${note}` : id}
+      className={cn(
+        "clip-cyber-sm border px-2 py-0.5 font-mono text-[10px] tracking-widest",
+        note
+          ? "border-magenta/40 bg-magenta/5 text-magenta"
+          : "border-border bg-bg/60 text-muted",
+      )}
+    >
+      {id.slice(0, 8)}…{id.slice(-4)}
+    </span>
+  );
+}
+
 /**
- * ReputationLedger v2 reference card — contract id chip + explorer link, the
- * method interface, error codes, and a constants strip driven by the
- * /reputation/params response (em dashes while params is null).
+ * ReputationLedger reference card — both ledgers' contract ids with explorer
+ * links (v2, the legacy history, and v3, which takes ratings only against an
+ * escrow receipt), the method interface, error codes, and a constants strip
+ * driven by the /reputation/params response (em dashes while params is null).
  *
  * When that read fails the constants strip is replaced by an announced error:
  * five em dashes look like a ledger with nothing configured rather than a
@@ -76,6 +163,7 @@ export function OnchainDetails({
   retrying = false,
   onRetry,
   asset = null,
+  ledgerV3 = null,
 }: {
   params: ReputationParams | null;
   loading?: boolean;
@@ -86,6 +174,9 @@ export function OnchainDetails({
   /** The network route's `asset`: what evidence weight is denominated in
    *  ("native" → XLM on testnet). Unknown → no unit, never "USDC". */
   asset?: string | null;
+  /** Ledger v3's id as the backend reports it on the network route
+   *  (`contracts.reputation_ledger_v3`); null until it does. */
+  ledgerV3?: string | null;
 }) {
   const unit = assetLabel(asset);
   // A hardcoded id is a guess about the chain, not a reading of it: the
@@ -94,6 +185,7 @@ export function OnchainDetails({
   const verified = Boolean(params?.contract_id);
   const contractId = params?.contract_id ?? FALLBACK_CONTRACT_ID;
   const network = params?.network ?? defaultExplorerNetwork;
+  const v3 = ledgerV3View(ledgerV3, PINNED_LEDGER_V3_ID);
   const constants = [
     {
       label: "epoch length",
@@ -121,39 +213,72 @@ export function OnchainDetails({
 
   return (
     <Card>
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-semibold tracking-tight">
-          ReputationLedger v2
-        </h2>
-        <span
-          title={
-            verified
-              ? contractId
-              : `${contractId} — hardcoded fallback, not confirmed by the backend`
-          }
-          aria-label={
-            verified
-              ? contractId
-              : `${contractId}, unverified fallback contract id`
-          }
-          className={cn(
-            "clip-cyber-sm border px-2 py-0.5 font-mono text-[10px] tracking-widest",
-            verified
-              ? "border-border bg-bg/60 text-muted"
-              : "border-magenta/40 bg-magenta/5 text-magenta",
+      <h2 className="text-lg font-semibold tracking-tight">ReputationLedger</h2>
+      <p className="mt-1 text-sm text-muted">
+        {LEDGER_SUMMARY[v3.kind](network)}
+      </p>
+
+      <ul className="mt-4 space-y-2">
+        <li className="flex flex-wrap items-center gap-3">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
+            v2 · legacy history
+          </span>
+          <LedgerChip
+            id={contractId}
+            note={
+              verified
+                ? null
+                : "hardcoded fallback, not confirmed by the backend"
+            }
+          />
+          {!verified && <Badge tone="magenta">unverified</Badge>}
+          <StellarExpertLink kind="contract" id={contractId} network={network}>
+            view v2 on stellar.expert ▸
+          </StellarExpertLink>
+        </li>
+        <li className="flex flex-wrap items-center gap-3">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-muted">
+            v3 · receipt-bound
+          </span>
+          {v3.kind === "none" ? (
+            <span className="font-mono text-[10px] text-muted">
+              not deployed yet
+            </span>
+          ) : (
+            <>
+              <LedgerChip
+                id={v3.id}
+                note={
+                  v3.kind === "pinned"
+                    ? "this build's pin, not confirmed by the backend"
+                    : v3.kind === "mismatch"
+                      ? `differs from this build's pin ${v3.pinned}`
+                      : null
+                }
+              />
+              {v3.kind === "pinned" && <Badge tone="magenta">unverified</Badge>}
+              {v3.kind === "mismatch" && (
+                <Badge tone="magenta">differs from build</Badge>
+              )}
+              <StellarExpertLink kind="contract" id={v3.id} network={network}>
+                view v3 on stellar.expert ▸
+              </StellarExpertLink>
+            </>
           )}
-        >
-          {contractId.slice(0, 8)}…{contractId.slice(-4)}
-        </span>
-        {!verified && <Badge tone="magenta">unverified</Badge>}
-        <StellarExpertLink kind="contract" id={contractId} network={network} />
-      </div>
+        </li>
+      </ul>
 
       {!verified && (
         <p className="mt-2 font-mono text-[10px] text-magenta">
-          contract id not confirmed by the backend — showing the build-time
+          v2 contract id not confirmed by the backend — showing the build-time
           fallback for {defaultExplorerNetwork}. Verify on-chain before trusting
           it.
+        </p>
+      )}
+      {v3.kind === "mismatch" && (
+        <p className="mt-2 font-mono text-[10px] text-magenta">
+          The backend reports a v3 ledger this build does not pin, so no receipt
+          will ask a wallet to sign a rating until the two agree.
         </p>
       )}
 
@@ -228,6 +353,7 @@ export function OnchainDetails({
         {ERRORS.map((e) => (
           <Badge key={e.name} tone="magenta">
             {e.name} = {e.code}
+            {e.ledger ? ` (${e.ledger})` : ""}
           </Badge>
         ))}
       </div>
