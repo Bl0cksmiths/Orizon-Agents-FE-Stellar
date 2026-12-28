@@ -254,8 +254,7 @@ const isNullableAsset = (v: unknown): boolean =>
 /** A share in basis points, as escrow v3's `resolve` takes it: a whole
  *  number from 0 to 10000, or an explicit null. */
 const isNullableBps = (v: unknown): v is number | null =>
-  v === null ||
-  (isNum(v) && Number.isInteger(v) && v >= 0 && v <= 10_000);
+  v === null || (isNum(v) && Number.isInteger(v) && v >= 0 && v <= 10_000);
 
 /** An escrow generation: a whole number, or an explicit null. */
 const isNullableVersion = (v: unknown): v is number | null =>
