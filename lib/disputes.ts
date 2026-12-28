@@ -1451,6 +1451,12 @@ export function disputeView(input: {
     proofTx: res.proof_tx ?? settlement.proof_tx,
     ...sealFields(res),
     policy: settlement.policy,
+    ...(settlement.escrow_version === undefined
+      ? {}
+      : { escrowVersion: settlement.escrow_version }),
+    ...(settlement.escrow_contract === undefined
+      ? {}
+      : { escrowContract: settlement.escrow_contract }),
     steps,
     ...(settlementState === undefined ? {} : { settlementState }),
     ...(remainder === undefined ? {} : { remainder }),
