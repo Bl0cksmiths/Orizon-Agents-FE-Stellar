@@ -111,6 +111,9 @@ const DISPUTE_ERROR_CODES: ReadonlySet<string> = new Set([
   "nothing_was_charged",
   "duplicate_dispute",
   "rate_limited",
+  "hold_not_held",
+  "dispute_offchain",
+  "escrow_unpinned",
 ] satisfies DisputeErrorCode[]);
 
 const isDisputeErrorCode = (v: unknown): v is DisputeErrorCode =>
