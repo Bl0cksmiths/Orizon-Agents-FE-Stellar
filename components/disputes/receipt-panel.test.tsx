@@ -1494,19 +1494,25 @@ describe("ReceiptPanel — ledger v3 ratings", () => {
 
   afterEach(() => pinnedLedgerV3Id.mockReset());
 
-  it("shows Orizon's automatic rating under the step's hold", () => {
+  it("shows Orizon's automatic rating under the step's hold", async () => {
     renderRated(v3([{ step: rated(), state: { kind: "window_closed" } }]));
-    expect(text()).toContain("Orizon's automatic rating: 82/100");
+    expect(
+      await screen.findByText("Orizon's automatic rating: 82/100"),
+    ).toBeTruthy();
   });
 
-  it("offers the payer the prompt once this build pins ledger v3", () => {
+  it("offers the payer the prompt once this build pins ledger v3", async () => {
     pinnedLedgerV3Id.mockReturnValue(LEDGER);
     renderRated(v3([{ step: rated(), state: { kind: "window_closed" } }]));
-    expect(screen.getByRole("group", { name: "Rate this step" })).toBeTruthy();
+    expect(
+      await screen.findByRole("group", { name: "Rate this step" }),
+    ).toBeTruthy();
   });
 
-  it("offers no prompt while this build pins no ledger v3", () => {
+  it("offers no prompt while this build pins no ledger v3", async () => {
     renderRated(v3([{ step: rated(), state: { kind: "window_closed" } }]));
+    // The prompt's chunk has loaded once the recorded rating is drawn.
+    await screen.findByText("Orizon's automatic rating: 82/100");
     expect(screen.queryByRole("group", { name: "Rate this step" })).toBeNull();
   });
 
@@ -1516,20 +1522,24 @@ describe("ReceiptPanel — ledger v3 ratings", () => {
     ["open", false],
     ["resolving", false],
     ["rejected", true],
-  ] as const)("with a dispute %s, offers the prompt: %s", (status, shown) => {
-    pinnedLedgerV3Id.mockReturnValue(LEDGER);
-    renderRated(
-      v3([
-        {
-          step: rated({ hold_state: "released" }),
-          state: disputed(dispute({ status, step_index: 0 })),
-        },
-      ]),
-    );
-    expect(
-      screen.queryByRole("group", { name: "Rate this step" }) !== null,
-    ).toBe(shown);
-  });
+  ] as const)(
+    "with a dispute %s, offers the prompt: %s",
+    async (status, shown) => {
+      pinnedLedgerV3Id.mockReturnValue(LEDGER);
+      renderRated(
+        v3([
+          {
+            step: rated({ hold_state: "released" }),
+            state: disputed(dispute({ status, step_index: 0 })),
+          },
+        ]),
+      );
+      await screen.findByText("Orizon's automatic rating: 82/100");
+      expect(
+        screen.queryByRole("group", { name: "Rate this step" }) !== null,
+      ).toBe(shown);
+    },
+  );
 
   it("draws no ratings on a v2 receipt", () => {
     pinnedLedgerV3Id.mockReturnValue(LEDGER);
