@@ -16,13 +16,12 @@ import {
 
 import { ApiError } from "./api";
 import {
-  DISPUTE_MARGIN_MS,
-  DisputeRefusal,
   interpretDisputeSubmit,
   prepareDisputeOnChain,
   signDisputeOnChain,
   type PreparedDispute,
-} from "./disputes";
+} from "./dispute-onchain";
+import { DISPUTE_MARGIN_MS, DisputeRefusal } from "./disputes";
 import { pinnedEscrowV3Id } from "./escrow-v3-address";
 import type {
   OpenDisputeBuild,
