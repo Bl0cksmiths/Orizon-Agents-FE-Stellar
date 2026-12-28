@@ -73,6 +73,10 @@ const BUILD_REFUSALS: Partial<Record<RatingRefusalCode, string>> = {
 
 const NOTHING_SIGNED = "Nothing was signed.";
 
+/** What a rating needs of the run: who paid, and the escrow instance it
+ *  settled on (the receipt view carries both). */
+export type RatedRun = Pick<SettlementView, "payer" | "escrow_contract">;
+
 /** A rate transaction checked and ready for the wallet. */
 export type PreparedRating = {
   /** The unsigned envelope, exactly as checked. */
@@ -108,7 +112,7 @@ const refused = (
  *  neither of this build's pins. */
 function escrowFor(
   network: ExplorerNetwork,
-  settlement: SettlementView,
+  settlement: RatedRun,
 ): string | null {
   const asset = pinnedEscrowV3Asset(network, settlement.escrow_contract);
   return asset === null ? null : pinnedEscrowV3Id(network, asset);
@@ -120,7 +124,7 @@ function escrowFor(
  * `refused` with copy for the buyer; never asks the wallet for anything.
  */
 export async function prepareRating(args: {
-  settlement: SettlementView;
+  settlement: RatedRun;
   step: SettlementStepView;
   payer: string;
   stars: Stars;
