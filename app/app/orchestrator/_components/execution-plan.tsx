@@ -51,6 +51,7 @@ import { escrowAgreement, pinnedEscrowId } from "@/lib/escrow-address";
 import {
   V1_CANNOT_SETTLE,
   escrowGeneration,
+  newRunsHoldBack,
   type EscrowGeneration,
 } from "@/lib/escrow-generation";
 import { rememberHeldAuthorization } from "@/lib/held-authorizations";
@@ -829,6 +830,7 @@ export function ExecutionPlan({
                   free={free}
                   generation={generation}
                   capText={capText}
+                  holdBack={newRunsHoldBack(network)}
                 />
               </div>
               {/* flex-wrap: three buttons are wider than a 390px card, and the
@@ -1065,14 +1067,29 @@ function SignatureSentence({
   free,
   generation,
   capText,
+  holdBack,
 }: Readonly<{
   empty: boolean;
   free: boolean;
   generation: EscrowGeneration;
   capText: string;
+  /** New runs settle into escrow v3's 24-hour holds (`newRunsHoldBack`). */
+  holdBack: boolean;
 }>) {
   if (empty) return <div className="text-sm">{EMPTY_PLAN}</div>;
   if (free) return <div className="text-sm">{FREE_PLAN}</div>;
+  if (generation === "v2" && holdBack)
+    return (
+      // Escrow v3: custody at signing as on v2, but each delivered step's
+      // share waits a day in escrow, disputable, before its operator is paid.
+      <div className="max-w-xl text-sm leading-relaxed">
+        Freighter will prompt for <b className="text-text">one signature</b>{" "}
+        that moves up to <b className="text-text">{capText}</b> from your wallet
+        into escrow now. Each delivered step&apos;s share is then held for 24
+        hours and released to its operator unless you dispute it; the rest comes
+        back to you when the run settles.
+      </div>
+    );
   if (generation === "v2")
     return (
       // Escrow v2 takes custody at authorize: this signature moves the money
