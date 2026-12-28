@@ -1174,6 +1174,34 @@ export type SettlementStepView = {
   refund?: WireAmount | null;
   /** What reached the operator: by release, or the resolve's remainder. */
   paid_out?: WireAmount | null;
+  /** The step's ratings on ReputationLedger v3 (S2-33), on an escrow v3
+   *  hold only. Absent from a backend that predates it, and on v1 and v2
+   *  steps, whose automatic rating went to the legacy ledger. */
+  rating?: StepRating | null;
+};
+
+/** One rating of one step on ReputationLedger v3. */
+export type StepRatingEntry = {
+  /** 0–100, as the ledger stores it. */
+  rating: number;
+  /** The transaction that recorded it; null while the backend cannot name
+   *  it. */
+  tx?: string | null;
+};
+
+/**
+ * A step's ratings on ReputationLedger v3: Orizon's automatic one, sent
+ * through the escrow receipt check, and the buyer's own signed one.
+ * `rateable` is the backend's verdict that the buyer may still rate it:
+ * buyer ratings switched on, the ledger configured, the hold in a state the
+ * ledger accepts (never while disputed), and no buyer rating yet for this
+ * agent in this job. Who may act on it is the receipt's own rule: the payer
+ * only.
+ */
+export type StepRating = {
+  auto: StepRatingEntry | null;
+  buyer: StepRatingEntry | null;
+  rateable: boolean;
 };
 
 /** One exact amount on the wire (`money.Amount`): integer stroops, and the
