@@ -11,12 +11,7 @@ vi.mock("./escrow-address", async (importOriginal) => ({
   pinnedEscrowId: () => escrowPin.value,
 }));
 
-import {
-  escrowGeneration,
-  generationOf,
-  holdsBackNewRuns,
-  newRunsHoldBack,
-} from "./escrow-generation";
+import { escrowGeneration, generationOf } from "./escrow-generation";
 
 const V2 = `C${"V".repeat(55)}`;
 /** Escrow v1's testnet id, as the address book records it. */
@@ -94,57 +89,5 @@ describe("generationOf", () => {
     expect(generationOf(null, V2, V1)).toBe("unknown");
     expect(generationOf(undefined, null, V1)).toBe("unknown");
     expect(generationOf("", null, V1)).toBe("unknown");
-  });
-});
-
-describe("holdsBackNewRuns", () => {
-  const V3 = `C${"T".repeat(55)}`;
-  const net = (over: Partial<StellarNetworkInfo> = {}): StellarNetworkInfo => ({
-    network: "testnet",
-    rpc_url: "https://soroban-testnet.stellar.org",
-    network_passphrase: "Test SDF Network ; September 2015",
-    admin: "GADMIN",
-    contracts: { payment_escrow: V2, payment_escrow_v3_xlm: V3 },
-    asset: "native",
-    asset_sac: "CSAC",
-    escrow_version_for_new_runs: 3,
-    ...over,
-  });
-
-  it("is true when new runs go to v3 and the backend's v3 is this build's pin", () => {
-    expect(holdsBackNewRuns(net(), V3)).toBe(true);
-  });
-
-  it("is false before the flip, or on a backend that does not say", () => {
-    expect(holdsBackNewRuns(net({ escrow_version_for_new_runs: 2 }), V3)).toBe(
-      false,
-    );
-    expect(
-      holdsBackNewRuns(net({ escrow_version_for_new_runs: undefined }), V3),
-    ).toBe(false);
-    expect(holdsBackNewRuns(null, V3)).toBe(false);
-  });
-
-  it("is false when nothing is pinned or the backend names another v3", () => {
-    expect(holdsBackNewRuns(net(), null)).toBe(false);
-    expect(
-      holdsBackNewRuns(net({ contracts: { payment_escrow: V2 } }), V3),
-    ).toBe(false);
-    expect(holdsBackNewRuns(net(), OTHER)).toBe(false);
-  });
-
-  it("reads this build's own pin", () => {
-    expect(newRunsHoldBack(net())).toBe(false);
-    expect(
-      newRunsHoldBack(
-        net({
-          contracts: {
-            payment_escrow: V2,
-            payment_escrow_v3_xlm:
-              "CDLGVMX3U3VPZOWYVPVGBIRYNRETV5W7J5WVXL2BDZSNXQAAVEHHB2NY",
-          },
-        }),
-      ),
-    ).toBe(true);
   });
 });
