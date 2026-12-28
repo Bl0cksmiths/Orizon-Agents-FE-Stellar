@@ -1394,7 +1394,10 @@ export function disputeView(input: {
   const viewer = viewerOf(settlement.payer, viewerAddress);
   const closesAtMs = settlement.window_closes_at * 1_000;
   const leftMs = closesAtMs - nowMs;
-  const open = leftMs > 0;
+  // Escrow v3's window is its holds' release, and a dispute must land before
+  // it: the offer stops `DISPUTE_MARGIN_MS` early, as the backend's build
+  // does. v2's window closes on its own second, as it always has.
+  const open = leftMs > (isV3Settlement(settlement) ? DISPUTE_MARGIN_MS : 0);
   const byStep = disputesByStep(res.disputes, settlement.job_id_hex);
   const steps = [...settlement.steps]
     .sort((a, b) => a.step_index - b.step_index)
