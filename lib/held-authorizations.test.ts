@@ -33,6 +33,20 @@ describe("held authorizations", () => {
     expect(getHeldAuthorization("task_1")).toBeNull();
   });
 
+  it("keeps an escrow v3 id: 32 bytes, as 64 hex characters", () => {
+    const v3 = { ...held(1), authIdHex: "ab".repeat(32) };
+    rememberHeldAuthorization("task_1", v3);
+    expect(getHeldAuthorization("task_1")).toEqual(v3);
+  });
+
+  it("still refuses an id of neither width", () => {
+    rememberHeldAuthorization("task_1", {
+      ...held(1),
+      authIdHex: "ab".repeat(24),
+    });
+    expect(getHeldAuthorization("task_1")).toBeNull();
+  });
+
   it("reads corrupt storage as none", () => {
     sessionStorage.setItem("orizon.held-authorizations", "{not json");
     expect(getHeldAuthorization("task_1")).toBeNull();
