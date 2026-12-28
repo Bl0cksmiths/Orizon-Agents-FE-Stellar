@@ -51,9 +51,9 @@ import { escrowAgreement, pinnedEscrowId } from "@/lib/escrow-address";
 import {
   V1_CANNOT_SETTLE,
   escrowGeneration,
-  newRunsHoldBack,
   type EscrowGeneration,
 } from "@/lib/escrow-generation";
+import { newRunsHoldBack } from "@/lib/escrow-v3-address";
 import { rememberHeldAuthorization } from "@/lib/held-authorizations";
 import {
   checkAuthorizeBuild,
