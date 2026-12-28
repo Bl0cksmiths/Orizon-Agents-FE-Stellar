@@ -69,6 +69,19 @@ async function openDialog(page: Page, reason = REASON): Promise<void> {
   await dialog(page).getByRole("textbox", { name: "Your reason" }).fill(reason);
 }
 
+/** Every finite CSS transition and animation has run out, so axe measures
+ *  the colours a control settles on, not a frame of its change of state. */
+async function transitionsDone(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  );
+}
+
 const primary = (page: Page): Locator =>
   dialog(page).getByRole("button", { name: /sign/i });
 
@@ -172,6 +185,7 @@ test.describe("escrow v3 dispute, signed in the wallet", () => {
     );
     await expect(dialog(page)).toContainText(/Network fee\s*[\d.]+ XLM/);
     expect(await walletSigns(page)).toEqual({ transactions: 0, messages: 0 });
+    await transitionsDone(page);
     expect(await disputeScan(page)).toEqual([]);
 
     await expect(primary(page)).toHaveText(/Sign in wallet/);
@@ -192,6 +206,7 @@ test.describe("escrow v3 dispute, signed in the wallet", () => {
     );
     expect(await walletSigns(page)).toEqual({ transactions: 0, messages: 0 });
     expect(calls.submits).toBe(0);
+    await transitionsDone(page);
     expect(await disputeScan(page)).toEqual([]);
   });
 
