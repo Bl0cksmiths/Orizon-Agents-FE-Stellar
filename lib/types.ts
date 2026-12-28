@@ -998,8 +998,21 @@ export type SettlementRemainder =
   | { kind: "held" }
   | { kind: "unreported" };
 
+/**
+ * Where a dispute stands. The first five are escrow v2's, decided by the
+ * platform and refunded from its own wallet. `resolving` and `refunded` are
+ * escrow v3's (S2-30): the arbiter's `resolve` is in flight, then landed with
+ * a share of the held payout returned to the buyer. A v3 dispute resolved
+ * with nothing refunded is `rejected`, as on v2.
+ */
 export type DisputeStatus =
-  "open" | "upheld" | "crediting" | "credited" | "rejected";
+  | "open"
+  | "upheld"
+  | "crediting"
+  | "credited"
+  | "rejected"
+  | "resolving"
+  | "refunded";
 
 /**
  * The terms a dispute is raised under. Served by the backend rather than
