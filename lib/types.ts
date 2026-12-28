@@ -864,6 +864,9 @@ export type XdrResponse = { xdr: string };
  * weighs the rating by what the escrow receipt says was paid. */
 export type RateBuildReq = {
   payer: string;
+  /** The escrow v3 instance holding the step: a hold id names no escrow
+   *  (R-04), so it travels with it. */
+  escrow_contract: string;
   hold_id_hex: string;
   rating: number;
 };
