@@ -26,6 +26,7 @@ import type {
   DecomposeResponse,
   Flow,
   LegacyOverview,
+  OpenDisputeBuild,
   OverviewV2,
   PlanFloorNotice,
   PlanGuardResult,
@@ -833,6 +834,27 @@ export function isSubmitResult(v: unknown): v is SubmitResult {
     isStr(v.status) &&
     isOptionalStr(v.diagnostic) &&
     isOptionalStr(v.explorer)
+  );
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/** The open_dispute build (S2-31): every field is compared with the receipt
+ *  and the decoded transaction before the wallet opens, so each is checked
+ *  for its shape here — a 64-hex hold and hash, a contract id, a reason and
+ *  a release time — and a malformed one never reaches that comparison. */
+export function isOpenDisputeBuild(v: unknown): v is OpenDisputeBuild {
+  return (
+    isRecord(v) &&
+    isStr(v.xdr) &&
+    isStr(v.hold_id_hex) &&
+    HEX64.test(v.hold_id_hex) &&
+    isStr(v.escrow_contract) &&
+    /^C[A-Z2-7]{55}$/.test(v.escrow_contract) &&
+    isStr(v.reason_hash_hex) &&
+    HEX64.test(v.reason_hash_hex) &&
+    isStr(v.reason) &&
+    isNum(v.release_after)
   );
 }
 
