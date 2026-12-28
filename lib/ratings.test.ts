@@ -156,10 +156,13 @@ describe("prepareRating", () => {
   // Without the step's asset the pin defaults to XLM, and every hold on the
   // USDC instance would be refused as a mismatch.
   it("holds a USDC-instance step to the USDC escrow pin", async () => {
-    const { outcome } = await prepare({
+    const { outcome, build } = await prepare({
       settlement: settlement({ escrow_contract: ESCROW_USDC }),
       build: async () => honestBuild(80, ESCROW_USDC),
     });
+    expect(build).toHaveBeenCalledWith(
+      expect.objectContaining({ escrow_contract: ESCROW_USDC }),
+    );
     expect(outcome.kind === "ready" && outcome.prepared.escrow).toBe(
       ESCROW_USDC,
     );
