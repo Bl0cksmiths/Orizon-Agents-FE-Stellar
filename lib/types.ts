@@ -811,6 +811,28 @@ export type SetActiveReq = {
  * to the wallet to sign. */
 export type XdrResponse = { xdr: string };
 
+/** Body of POST /api/stellar/build/rate (S2-33): the buyer's own rating of
+ * one paid step, on ReputationLedger v3. `rating` is 0–100 — the prompt's
+ * 1–5 stars sent as 20, 40, 60, 80 or 100. No amount travels: the ledger
+ * weighs the rating by what the escrow receipt says was paid. */
+export type RateBuildReq = {
+  payer: string;
+  hold_id_hex: string;
+  rating: number;
+};
+
+/** Response of POST /api/stellar/build/rate: the unsigned
+ * `rate(payer, escrow, hold_id, rating)` and the arguments the backend says
+ * it built it with. Each is held to the build's pins and to the buyer's
+ * choice, and the XDR itself decoded, before the wallet is asked to sign. */
+export type RateXdrResponse = {
+  xdr: string;
+  ledger_contract: string;
+  escrow_contract: string;
+  hold_id_hex: string;
+  rating: number;
+};
+
 /** Response of GET /api/stellar/agent-id-available/{id} — whether a desired
  * agent id can be claimed, and why not when it cannot. `reason` is one of
  * id_malformed | id_reserved | id_taken; `owner` is present only for id_taken. */
