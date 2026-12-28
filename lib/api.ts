@@ -10,6 +10,7 @@ import {
   isEndpointCheck,
   isFlow,
   isLegacyOverview,
+  isOpenDisputeBuild,
   isOverviewV2,
   isReputationInfo,
   isReputationParams,
@@ -53,6 +54,8 @@ import type {
   ExecuteResponse,
   Flow,
   LegacyOverview,
+  OpenDisputeBuild,
+  OpenDisputeBuildReq,
   OverviewV2,
   RegisterAgentReq,
   SetActiveReq,
@@ -805,6 +808,22 @@ export function getAgentSelection(
     throw err;
   });
 }
+
+/**
+ * Unsigned XDR for escrow v3's `open_dispute(payer, hold_id, reason_hash)`
+ * (S2-31): the buyer disputes one settled step by signing it in their own
+ * wallet. The backend cleans the reason, stashes it against its hash, and
+ * builds the call; the browser holds every field of the answer to the
+ * receipt and the decoded transaction before the wallet opens
+ * (`prepareDisputeOnChain`, lib/disputes.ts). Refusals arrive in the shared
+ * envelope with the dispute codes (`hold_not_held`, `dispute_offchain`, …).
+ */
+export const buildOpenDispute = (body: OpenDisputeBuildReq) =>
+  post<OpenDisputeBuild, OpenDisputeBuildReq>(
+    "/stellar/build/open-dispute",
+    body,
+    ensure("/stellar/build/open-dispute", isOpenDisputeBuild),
+  );
 
 export const submitSigned = (signedXdr: string) =>
   post<SubmitResult, { signed_xdr: string }>(

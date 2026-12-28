@@ -745,6 +745,47 @@ export type AuthorizeBuild = {
    * when held funds can be reclaimed, and says "once it expires" without it.
    */
   expires_at?: number;
+  /**
+   * The escrow generation the authorization is built on (S2-30): 3 when the
+   * backend's `ESCROW_VERSION_FOR_NEW_RUNS` is 3, else 2. Absent on a backend
+   * that predates it, read as v2.
+   */
+  escrow_version?: number;
+  /** The escrow the transaction calls. Only ever compared with this build's
+   *  pins — never the expectation itself. */
+  escrow_contract?: string;
+  /** On v3, the authorization id the call will return (64 hex), so the
+   *  browser can hold the chain's answer and its own derivation to it. */
+  auth_id_hex?: string;
+};
+
+/** Body of POST /api/stellar/build/open-dispute (S2-31): the buyer's
+ *  escrow v3 dispute of one settled step, built unsigned for their wallet. */
+export type OpenDisputeBuildReq = {
+  /** The connected wallet: the transaction's source and the call's payer. */
+  payer: string;
+  job_id_hex: string;
+  step_index: number;
+  /** The buyer's reason as typed; the backend cleans it before hashing. */
+  reason: string;
+};
+
+/** Response of POST /api/stellar/build/open-dispute. Every field is checked
+ *  in the browser before the wallet sees the transaction. */
+export type OpenDisputeBuild = {
+  /** `open_dispute(payer, hold_id, reason_hash)`, unsigned. */
+  xdr: string;
+  /** The step's hold (64 hex): must be the receipt's own. */
+  hold_id_hex: string;
+  /** The escrow the call goes to (C…): must be one of this build's pins. */
+  escrow_contract: string;
+  /** sha256 of `reason`'s UTF-8 (64 hex). */
+  reason_hash_hex: string;
+  /** The reason exactly as the backend cleaned and hashed it: shown to the
+   *  buyer, and re-hashed here, before anything is signed. */
+  reason: string;
+  /** When the hold releases, in epoch seconds on the ledger's clock. */
+  release_after: number;
 };
 
 /** Response of POST /api/stellar/submit — the outcome of broadcasting a
@@ -778,6 +819,12 @@ export type StellarNetworkInfo = {
   contracts: Record<string, string>;
   asset: string;
   asset_sac: string;
+  /**
+   * Which escrow generation NEW authorizations are built on (S2-30): 2 until
+   * the flip, 3 after it. Runs already authorized finish on the escrow their
+   * auth id names, whatever this says. Absent on an older backend.
+   */
+  escrow_version_for_new_runs?: number;
 };
 
 /** Request body of POST /api/stellar/build/register-agent — the fields the
