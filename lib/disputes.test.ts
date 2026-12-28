@@ -3531,6 +3531,23 @@ describe("disputeView — escrow v3 windows", () => {
     expect(v2.kind === "settled" && "escrowVersion" in v2).toBe(false);
   });
 
+  it("offers a dispute only on a hold still held", () => {
+    const view = disputeView({
+      res: taskDisputes({
+        settlement: v3Settlement({
+          steps: [v3Step(0), v3Step(1, { hold_state: "disputed" })],
+        }),
+      }),
+      viewerAddress: PAYER,
+      workflowDone: true,
+      nowMs: CLOSES_AT * 1_000 - 3_600_000,
+      demo: false,
+    });
+    expect(
+      view.kind === "settled" && view.steps.map((s) => s.state.kind),
+    ).toEqual(["disputable", "view_only"]);
+  });
+
   it("leaves a v2 settlement's window open to its last second", () => {
     const view = disputeView({
       res: taskDisputes(),
