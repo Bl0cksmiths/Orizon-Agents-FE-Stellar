@@ -27,6 +27,7 @@ import {
 import { DISPUTE_READ_GRANT_HEADER } from "./dispute-read-grant";
 import { STROOPS_PER_UNIT, formatSettled, parseStroops } from "./money";
 import { reconcileSettlement } from "./reconcile";
+import type { RegisterOutcome } from "./register-submit";
 import type {
   CreditPolicy,
   Dispute,
@@ -47,6 +48,7 @@ import type {
   SettlementView,
   StepDisputeState,
   StepPayout,
+  SubmitResult,
   TaskDisputes,
   WireAmount,
 } from "./types";
@@ -1746,4 +1748,64 @@ export function formatCreditShare(fraction: number): string {
  */
 export function agentLabel(step: SettlementStepView): string {
   return step.agent_name?.trim() || step.agent_id;
+}
+
+// ── raising one on chain (escrow v3) ────────────────────────────
+
+/**
+ * What a submitted `open_dispute` came to, on `RegisterOutcome`'s terms, plus
+ * the dispute code a FAILED one maps to and the dispute the backend adopted.
+ */
+export type DisputeSubmitOutcome = RegisterOutcome & {
+  /** The refusal a FAILED call carries, as the dialog names refusals; null
+   *  on success and for a failure the contract does not name. */
+  code: DisputeErrorCode | null;
+  /** The dispute the backend recorded off the landed call, when its submit
+   *  hook answered in time (`SubmitResult.recorded`). */
+  disputeId: string | null;
+};
+
+/** Escrow v3's `open_dispute` refusals (CANON §2). The call makes no
+ *  cross-contract call, so a contract code here is the escrow's own. */
+const OPEN_DISPUTE_CODES: Readonly<Record<number, DisputeErrorCode>> = {
+  1: "not_the_payer",
+  2: "step_not_settled",
+  11: "dispute_window_closed",
+  13: "hold_not_held",
+};
+
+const CONTRACT_CODE = [
+  /Error\(Contract, #(\d+)\)/,
+  /contract_code=<Uint32 \[uint32=(\d+)\]>/,
+];
+
+/** A submitted `open_dispute` in the buyer's terms. Never throws. */
+export function interpretDisputeSubmit(r: SubmitResult): DisputeSubmitOutcome {
+  const ok = r.status.toUpperCase() === "SUCCESS";
+  const recorded = r.recorded;
+  const disputeId =
+    ok &&
+    recorded?.kind === "dispute" &&
+    typeof recorded.dispute_id === "string"
+      ? recorded.dispute_id
+      : null;
+  if (ok) {
+    return {
+      ok,
+      hash: r.hash,
+      message: "Dispute opened on Stellar.",
+      code: null,
+      disputeId,
+    };
+  }
+  const diagnostic = r.diagnostic ?? "";
+  const match = CONTRACT_CODE.map((re) => re.exec(diagnostic)).find(Boolean);
+  const code = match ? (OPEN_DISPUTE_CODES[Number(match[1])] ?? null) : null;
+  return {
+    ok,
+    hash: r.hash,
+    message: `The dispute transaction failed on Stellar (${r.status}).`,
+    code,
+    disputeId: null,
+  };
 }
