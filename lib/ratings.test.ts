@@ -137,6 +137,7 @@ describe("prepareRating", () => {
     const { outcome, build } = await prepare();
     expect(build).toHaveBeenCalledWith({
       payer: PAYER,
+      escrow_contract: ESCROW_XLM,
       hold_id_hex: HOLD,
       rating: 80,
     });
