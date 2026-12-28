@@ -148,6 +148,7 @@ export async function prepareRating(args: {
   try {
     built = await (args.build ?? buildRate)({
       payer: args.payer,
+      escrow_contract: escrow,
       hold_id_hex: holdHex,
       rating,
     });
